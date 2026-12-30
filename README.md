@@ -1,33 +1,35 @@
 # Better Skill Recorder
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+English · [简体中文](README.zh-CN.md) · [Website](https://songhonglei.github.io/better-skill-recorder/en.html) · [Install with an agent](docs/AGENT_INSTALL.md#english)
 
-**Preview V0.1.2 · Apple Silicon · Unsigned Preview**
+**Turn a screen recording into a reusable Skill.** Add optional narration, review the steps your model drafts, then export.
 
-[项目主页 / Website](https://songhonglei.github.io/better-skill-recorder/) ·
-[下载预览版 / Download](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.2) ·
-[中文安装与使用说明](docs/GETTING_STARTED.zh-CN.md) ·
-[高级设置](docs/ADVANCED_SETTINGS.md)
+Preview V0.1.2 · macOS on Apple Silicon (ARM64) only · Unsigned preview
 
-[Install with an agent](docs/AGENT_INSTALL.md) — copy a prompt for verified download,
-checksum validation and installation, with user-controlled permissions
+<table>
+<tr>
+  <td width="33%" align="center"><a href="docs/images/en/card-record.webp"><img src="docs/images/en/card-record.webp" width="300" alt="Record once. Build a Skill."></a></td>
+  <td width="33%" align="center"><a href="docs/images/en/card-narrate.webp"><img src="docs/images/en/card-narrate.webp" width="300" alt="Add narration. Edit the steps."></a></td>
+  <td width="33%" align="center"><a href="docs/images/en/card-privacy.webp"><img src="docs/images/en/card-privacy.webp" width="300" alt="Pick a model. Mask locally."></a></td>
+</tr>
+<tr>
+  <td width="33%" align="center"><a href="docs/images/en/recorder-light.png"><img src="docs/images/en/thumb-recorder-light.webp" width="300" alt="Select a screen and microphone"></a><br>Recorder</td>
+  <td width="33%" align="center"><a href="docs/images/en/library-light.png"><img src="docs/images/en/thumb-library-light.webp" width="300" alt="Review a sample weekly report workflow"></a><br>Steps</td>
+  <td width="33%" align="center"><a href="docs/images/en/model-management-dark.png"><img src="docs/images/en/thumb-model-management-dark.webp" width="300" alt="Configure a custom model and visual analysis"></a><br>Settings</td>
+</tr>
+<tr>
+  <td width="33%" align="center"><a href="https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.2"><strong>Get Mac app</strong></a></td>
+  <td width="33%" align="center"><a href="INSTALL.md"><strong>User guide</strong></a></td>
+  <td width="33%" align="center"><a href="docs/MODEL_CONFIGURATION.md"><strong>Model setup</strong></a></td>
+</tr>
+</table>
 
-No Node.js, npm, or GitHub Copilot installation is required for packaged-app users.
-Bring your own compatible model endpoint and API key. This preview has not yet completed
-an independent clean-Mac acceptance test; begin with non-sensitive sample recordings.
+<details>
+<summary>View all 10 screenshots in light and dark themes</summary>
 
-Record your screen, talk through the task, and let AI turn it into a reusable Skill.
-Review the generated steps and export a share-safe or personal package for your agent.
+Click any image to open it at full size. These Preview V0.1.0 screenshots use fictional data in the real interface. They contain no personal recordings and do not represent model test results.
 
-Better Skill Recorder captures screen activity, app and window changes, browser context,
-clipboard previews, and optional narration. A user-selected OpenAI-compatible model then
-reconstructs the intent and ordered steps. You can review the result before exporting it
-as a share-safe Skill or a personal Skill containing local configuration.
-
-> Current platform: **macOS on Apple Silicon (ARM64)**. Windows, Linux, and Intel Mac
-> installers are not yet supported.
-
-## Interface gallery
+[Chinese gallery and reproduction guide](docs/SCREENSHOTS.md)
 
 <table>
 <tr>
@@ -52,10 +54,11 @@ as a share-safe Skill or a personal Skill containing local configuration.
 </tr>
 </table>
 
-Preview V0.1.0 in light and dark themes. All recordings and analysis results shown
-are fictional examples rendered in the real interface, not personal data or model
-test results. Click an image to view it at full size.
-[Chinese gallery and reproduction guide](docs/SCREENSHOTS.md)
+</details>
+
+The packaged app needs no Node.js, npm, or GitHub Copilot. Bring your own OpenAI-compatible model endpoint and API key. Start with a non-sensitive sample recording. Independent clean-Mac acceptance is still pending.
+
+Windows, Linux, and Intel Mac installers are not yet supported. [Advanced settings](docs/ADVANCED_SETTINGS.md#advanced-settings-english) · [中文安装与使用说明](docs/GETTING_STARTED.zh-CN.md)
 
 ## Highlights
 

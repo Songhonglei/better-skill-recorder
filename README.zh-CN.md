@@ -1,24 +1,35 @@
 # Better Skill Recorder
 
-[English](README.md) · 简体中文
+[English](README.md) · 简体中文 · [项目主页](https://songhonglei.github.io/better-skill-recorder/) · [Agent 安装提示词](docs/AGENT_INSTALL.md#中文)
 
-**录屏配上旁白，让 AI 帮你整理步骤、生成 Skill**
+**把录屏变成可复用的 Skill。** 边做边讲，用自己的模型整理步骤，确认后导出。
 
-[项目主页](https://songhonglei.github.io/better-skill-recorder/) · [下载 Preview V0.1.2](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.2) · [安装与使用](docs/GETTING_STARTED.zh-CN.md) · [Agent 安装提示词](docs/AGENT_INSTALL.md)
+V0.1.2 预览版 · 仅限 Apple Silicon Mac · 未经 Apple 公证
 
-无需从零编写 Skill：演示一次任务，可选旁白解释意图，使用自己的模型分析，检查确认后导出给智能体使用
+<table>
+<tr>
+  <td width="33%" align="center"><a href="docs/images/zh-CN/card-record.webp"><img src="docs/images/zh-CN/card-record.webp" width="300" alt="录一次屏，生成 Skill"></a></td>
+  <td width="33%" align="center"><a href="docs/images/zh-CN/card-narrate.webp"><img src="docs/images/zh-CN/card-narrate.webp" width="300" alt="边录边讲，整理步骤"></a></td>
+  <td width="33%" align="center"><a href="docs/images/zh-CN/card-privacy.webp"><img src="docs/images/zh-CN/card-privacy.webp" width="300" alt="自选模型，本地脱敏"></a></td>
+</tr>
+<tr>
+  <td width="33%" align="center"><a href="docs/images/zh-CN/recorder-light.png"><img src="docs/images/zh-CN/thumb-recorder-light.webp" width="300" alt="屏幕与麦克风选择"></a><br>录制面板</td>
+  <td width="33%" align="center"><a href="docs/images/zh-CN/library-light.png"><img src="docs/images/zh-CN/thumb-library-light.webp" width="300" alt="周报示例的目标和操作步骤"></a><br>步骤预览</td>
+  <td width="33%" align="center"><a href="docs/images/zh-CN/model-management-dark.png"><img src="docs/images/zh-CN/thumb-model-management-dark.webp" width="300" alt="自定义模型与视觉分析设置"></a><br>模型管理</td>
+</tr>
+<tr>
+  <td width="33%" align="center"><a href="https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.2"><strong>下载 Mac 版</strong></a></td>
+  <td width="33%" align="center"><a href="docs/GETTING_STARTED.zh-CN.md"><strong>使用指南</strong></a></td>
+  <td width="33%" align="center"><a href="docs/GETTING_STARTED.zh-CN.md#2--连接自己的模型"><strong>配置模型</strong></a></td>
+</tr>
+</table>
 
-## 主要功能
+<details>
+<summary>查看全部 10 张界面截图（浅色与深色）</summary>
 
-- 本地录屏与可选旁白，按 Option + Shift + R 开始
-- 安全录制：发送前尝试本地脱敏，保护可能漏检或误遮挡，不是绝对保证
-- 自定义 LLM：OpenAI 兼容 BaseURL、模型 ID、API 密钥，支持预设与 Qwen Token Plan 地址联动
-- 一键导出：分享安全版或保留本地配置的个人版 Skill，分享前人工复核
-- 自动清理：默认保留 30 天，满足空闲条件后将过期记录移入废纸篓
-- 高级设置：最短录制时长、音频体积上限、快捷键与禁用名单
-- 明暗主题、中英文界面、MIT 开源
+以下为 Preview V0.1.0 的真实界面，点击可查看原图。录制和分析内容均为虚构示例，不含个人数据，也不代表模型实测结果。
 
-## 界面预览
+[英文画廊与截图生成说明](docs/SCREENSHOTS.md)
 
 <table>
 <tr>
@@ -43,9 +54,17 @@
 </tr>
 </table>
 
-Preview V0.1.0 浅色与深色界面，点击图片可查看大图
-录制记录和分析结果均为虚构示例，使用真实界面渲染，不含个人数据，也不代表模型实测结果
-[英文画廊与截图生成说明](docs/SCREENSHOTS.md)
+</details>
+
+## 主要功能
+
+- 本地录屏与可选旁白，按 Option + Shift + R 开始
+- 安全录制：发送前尝试本地脱敏，保护可能漏检或误遮挡，不是绝对保证
+- 自定义 LLM：OpenAI 兼容 BaseURL、模型 ID、API 密钥，支持预设与 Qwen Token Plan 地址联动
+- 一键导出：分享安全版或保留本地配置的个人版 Skill，分享前人工复核
+- 自动清理：默认保留 30 天，满足空闲条件后将过期记录移入废纸篓
+- 高级设置：最短录制时长、音频体积上限、快捷键与禁用名单
+- 明暗主题、中英文界面、MIT 开源
 
 ## 安装与开始使用
 
