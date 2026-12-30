@@ -56,8 +56,8 @@ Those components remain under their own terms; the generated
   every packaged application. Chromium's notice file differs per platform, so it
   is reviewed separately for each release target.
 - The currently pinned source is Electron
-  [`v43.1.1`](https://github.com/electron/electron/tree/v43.1.1), Chromium
-  [`150.0.7871.114`](https://chromium.googlesource.com/chromium/src/+/150.0.7871.114),
+  [`v43.10.1`](https://github.com/electron/electron/tree/v43.10.1), Chromium
+  [`150.0.7871.250`](https://chromium.googlesource.com/chromium/src/+/150.0.7871.250),
   and Chromium FFmpeg revision
   [`ad41607c61898cf7150e0fb20fe4bbabd44922a3`](https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/ad41607c61898cf7150e0fb20fe4bbabd44922a3).
   The Electron source archive and its applied FFmpeg patch queue accompany each
@@ -73,11 +73,11 @@ Those components remain under their own terms; the generated
 - `sharp` is **Apache-2.0**. The current macOS ARM64 build loads the corresponding
   **LGPL-3.0-or-later** `@img/sharp-libvips-darwin-arm64` package.
 - The currently pinned source is Sharp
-  [`v0.35.3`](https://github.com/lovell/sharp/tree/v0.35.3), its reproducible
+  [`v0.35.6`](https://github.com/lovell/sharp/tree/v0.35.6), its reproducible
   packaging scripts
-  [`sharp-libvips v1.3.2`](https://github.com/lovell/sharp-libvips/tree/v1.3.2),
+  [`sharp-libvips v1.3.5`](https://github.com/lovell/sharp-libvips/tree/v1.3.5),
   and libvips
-  [`v8.18.3`](https://github.com/libvips/libvips/tree/v8.18.3). The unpacked
+  [`v8.18.8`](https://github.com/libvips/libvips/tree/v8.18.8). The unpacked
   native module remains replaceable in the packaged application.
 - Sharp also publishes a WebAssembly build, `@img/sharp-wasm32`, which npm
   installs on every platform because its FreeBSD and WebContainers wrappers

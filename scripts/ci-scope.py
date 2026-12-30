@@ -11,7 +11,7 @@ def scope(files):
     docs = [f.startswith(('website/', 'docs/')) or ('/' not in f and f.endswith('.md'))
             or f in {'scripts/build-website.mjs', 'scripts/verify-website.py', 'scripts/check-docs.py'}
             for f in files]
-    shared = any(f in {'.github/workflows/non-windows.yml', 'scripts/ci-scope.py'} for f in files)
+    shared = any(f in {'.github/workflows/non-windows.yml', 'scripts/ci-scope.py', 'scripts/test-ci-scope.py'} for f in files)
     return not all(docs), any(docs) or shared or site, shared or site
 
 

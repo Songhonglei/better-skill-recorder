@@ -633,14 +633,13 @@ export function buildNativeSourceSpecs(
         reason: "Patch applied by the Sharp/libvips POSIX build.",
       },
       {
-        // sharp-libvips fetches this as the mutable pull/383.patch; it is pinned here to
-        // the pull request's single immutable commit.
+        // Match the exact patch referenced by sharp-libvips 1.3.5 build/posix.sh.
         id: "sharp-patch-uhdr-platform-detection",
-        version: "e2daed8da97d8857dcec2fd68d2f6f3326170f67",
+        version: "7ffee24f286b40109f73fb32c17d9d8775d6c90b",
         fileName: "libultrahdr-remove-platform-detection.patch",
         url:
           "https://github.com/google/libultrahdr/commit/" +
-          "e2daed8da97d8857dcec2fd68d2f6f3326170f67.patch",
+          "7ffee24f286b40109f73fb32c17d9d8775d6c90b.patch",
         reason: "Patch applied by the Sharp/libvips POSIX build.",
       },
       {

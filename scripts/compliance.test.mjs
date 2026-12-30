@@ -208,19 +208,16 @@ test("Artistic-2.0 packages retain exact Standard Version source", () => {
   );
 });
 
-test("every macOS release source has a reviewed hash", () => {
-  const darwinVersions = {
-    ...nativeVersions,
-    archive: "3.8.8",
-    expat: "2.8.2",
-    ffi: "3.6.0",
-    glib: "2.89.1",
-    heif: "1.23.1",
-    pango: "1.58.0",
-    rsvg: "2.62.90",
-    tiff: "d01a94b",
-    uhdr: "1acdbed",
-  };
+test("every macOS release source has a reviewed hash", async () => {
+  const darwinVersions = JSON.parse(await readFile(
+    path.join(repoRoot, "third_party/sharp-darwin-arm64-versions.json"), "utf8",
+  ));
+  if (process.platform === "darwin" && process.arch === "arm64") {
+    const installed = JSON.parse(await readFile(
+      path.join(repoRoot, "node_modules/@img/sharp-libvips-darwin-arm64/versions.json"), "utf8",
+    ));
+    assert.deepEqual(installed, darwinVersions);
+  }
   const expected = buildComplianceSourceSpecs(
     darwinVersions,
     repoLock,
@@ -620,6 +617,15 @@ test("the WASM payload is excluded from every Electron artifact", () => {
   }
 });
 
+test("macOS packaging uses reviewed prebuilt native components", () => {
+  const version = repoManifest.dependencies["get-windows"];
+  assert.equal(repoManifest.allowScripts["get-windows@" + version], false);
+  assert.equal(repoManifest.build.npmRebuild, false);
+  for (const glob of ["node_modules/get-windows/**", "node_modules/@img/**", "node_modules/onnxruntime-node/**"]) {
+    assert.ok(repoManifest.build.asarUnpack.includes(glob));
+  }
+});
+
 test("only supported release targets are packaged", () => {
   assert.equal(repoManifest.build.linux, undefined, "Linux is not a release target");
   assert.equal(repoManifest.build.win, undefined, "Windows is not a release target");
@@ -790,7 +796,7 @@ test("distributed notices match the reviewed Sharp and libvips versions", async 
     notices,
     new RegExp(`sharp-libvips v${repoPolicy.sharpLibvips.version.replaceAll(".", "\\.")}`),
   );
-  assert.match(notices, /libvips\r?\n\s+\[`v8\.18\.3`\]/);
+  assert.match(notices, /libvips\r?\n\s+\[`v8\.18\.8`\]/);
   assert.match(notices, /@img\/sharp-wasm32/);
   assert.doesNotMatch(notices, /v0\.34\.5|v1\.2\.4|v8\.17\.3/);
 });
@@ -891,7 +897,15 @@ test("source and release instructions remain compliance-preserving", async () =>
   assert.match(releasing, /SHA256SUMS\.txt/);
   assert.match(releasing, /Hardened Runtime/);
   assert.match(releasing, /Never silently replace an asset or move a published tag/i);
-  assert.match(checksWorkflow, /runs-on: macos-15/);
+  assert.match(checksWorkflow, /runs-on: .*inputs\.macos .*'macos-26'/);
+  assert.match(checksWorkflow, /portable-checks:[\s\S]+runs-on: ubuntu-latest/);
+  assert.match(previewWorkflow, /runs-on: .*inputs\.macos .*'macos-26'/);
+  for (const workflow of [checksWorkflow, previewWorkflow]) {
+    assert.match(workflow, /options: \[macos-26, macos-15\]/);
+    assert.match(workflow, /npm audit --audit-level=high/);
+    assert.match(workflow, /actions\/checkout@v6/);
+    assert.match(workflow, /actions\/setup-node@v6/);
+  }
   assert.match(checksWorkflow, /npm@11\.17\.0/);
   assert.match(checksWorkflow, /npm run compliance:prepare/);
   assert.match(previewWorkflow, /CSC_IDENTITY_AUTO_DISCOVERY: "false"/);

@@ -5,6 +5,12 @@ name: macOS unsigned preview
 
 on:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Apple Silicon runner image
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15]
 
 permissions:
   contents: read
@@ -16,12 +22,12 @@ concurrency:
 jobs:
   build:
     name: Build macOS ARM64 preview
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos || 'macos-26' }}
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24.19.0
           cache: npm
@@ -31,7 +37,8 @@ jobs:
       - name: Validate lockfile portability
         run: npm run check:lockfile
 
-      - run: npm ci --ignore-scripts=false --dangerously-allow-all-scripts=false --strict-allow-scripts
+      - run: npm ci --ignore-scripts=false --dangerously-allow-all-scripts=false --strict-allow-scripts --no-audit
+      - run: npm audit --audit-level=high
       - run: npm test
 
       - name: Package portable app
@@ -43,7 +50,7 @@ jobs:
         run: bash scripts/release-checksum.sh
 
       - name: Upload portable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: better-skill-recorder-macos-arm64-unsigned-preview
           path: |
@@ -52,7 +59,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload compliance companion
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: better-skill-recorder-macos-arm64-compliance
           path: .compliance/**

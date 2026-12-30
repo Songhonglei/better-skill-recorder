@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync } from "node:fs";
 import { copyFile, readFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -100,6 +100,17 @@ export default async function verifyPackagedCompliance(context) {
   const unpackedEntries = (
     await listUnpackedFiles(path.join(resources, "app.asar.unpacked"))
   ).map((entry) => entry.toLowerCase());
+  // The Apple Silicon build uses the shipped Swift helper and Node-API binaries.
+  // Fail packaging if any of them was pruned or left only inside the ASAR.
+  if (platform === "darwin") {
+    const helper = "node_modules/get-windows/main";
+    accessSync(path.join(resources, "app.asar.unpacked", helper), constants.X_OK);
+    for (const prefix of ["node_modules/@img/sharp-darwin-arm64/", "node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64/"]) {
+      if (!unpackedEntries.some(entry => entry.startsWith(prefix) && entry.endsWith(".node"))) {
+        throw new Error("Missing unpacked arm64 native module under " + prefix);
+      }
+    }
+  }
   const allEntries = [...entries, ...unpackedEntries];
   for (const forbidden of [
     "node_modules/@github/copilot",

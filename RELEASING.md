@@ -9,7 +9,7 @@ Start from `main` with a clean working tree. Update the semantic version in
 `package.json` and `package-lock.json`:
 
 ```bash
-npm version 0.1.1-preview.1 --no-git-tag-version
+npm version 0.1.2-preview.1 --no-git-tag-version
 ```
 
 Update `CHANGELOG.md`, screenshots, README compatibility notes, model presets, and
@@ -51,6 +51,21 @@ Review dependency and lockfile changes, `package.json#allowScripts`, the generat
 inventory, third-party notices, and every new model, image, font, native binary, and copied
 source file. The English OCR model must match the commit and SHA-256 pinned in
 `third_party/compliance-policy.json`.
+
+### CI and native dependencies
+
+The Linux job reports type checks, tests, the production build and dependency audit
+independently of the Apple Silicon queue. macOS 26 verifies the ARM64 payload,
+licenses and runtime. If a hosted runner never acquires a job, retry that job or
+use **macOS checks → Run workflow** to repeat all checks on the selected ref. Manual runs can also select macOS 15 ARM64.
+The Pages and ZIP publication triggers remain unchanged.
+
+The ARM64 preview uses the Swift helper shipped in get-windows, plus prebuilt
+Sharp and ONNX Runtime Node-API libraries. The get-windows install hook builds a
+Windows binding and is disabled. Electron Builder skips native rebuilding.
+Review this choice when adding native dependencies. Packaging checks the unpacked
+binaries. Keep the Sharp version inventory and the reviewed source digests in
+`third_party/` in sync when switching libvips versions.
 
 ## 4. Build the unsigned preview
 
@@ -97,8 +112,8 @@ its notes must disclose which clean-machine tests are still pending:
 
 ```bash
 release_commit="$(git rev-parse HEAD)"
-git tag -a preview-v0.1.1 "$release_commit" -m "Preview V0.1.1"
-git push origin HEAD:main refs/tags/preview-v0.1.1
+git tag -a preview-v0.1.2 "$release_commit" -m "Preview V0.1.2"
+git push origin HEAD:main refs/tags/preview-v0.1.2
 ```
 
 Attach the macOS ARM64 ZIP and `SHA256SUMS.txt`. The app includes version-matched
