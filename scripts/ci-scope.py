@@ -4,14 +4,18 @@ import subprocess
 
 
 def scope(files):
-    site = any(f.startswith('website/') or f in {
-        'scripts/build-website.mjs', 'scripts/verify-website.py',
-        '.github/workflows/pages.yml', 'docs/AGENT_INSTALL.md',
+    site_files = {
+        "scripts/build-website.mjs", "scripts/verify-website.py",
+        ".github/workflows/pages.yml", "docs/AGENT_INSTALL.md",
+    }
+    site = any(f.startswith("website/") or f in site_files for f in files)
+    docs = [
+        f.startswith(("website/", "docs/")) or ("/" not in f and f.endswith(".md"))
+        or f in site_files or f == "scripts/check-docs.py" for f in files
+    ]
+    shared = any(f in {
+        ".github/workflows/non-windows.yml", "scripts/ci-scope.py", "scripts/test-ci-scope.py",
     } for f in files)
-    docs = [f.startswith(('website/', 'docs/')) or ('/' not in f and f.endswith('.md'))
-            or f in {'scripts/build-website.mjs', 'scripts/verify-website.py', 'scripts/check-docs.py'}
-            for f in files]
-    shared = any(f in {'.github/workflows/non-windows.yml', 'scripts/ci-scope.py', 'scripts/test-ci-scope.py'} for f in files)
     return not all(docs), any(docs) or shared or site, shared or site
 
 
