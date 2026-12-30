@@ -1,8 +1,8 @@
 export const release = {
-  tag: 'preview-v0.1.1', version: 'Preview V0.1.1',
+  tag: 'preview-v0.1.2', version: 'Preview V0.1.2',
   repo: 'https://github.com/Songhonglei/better-skill-recorder',
-  filename: 'Better-Skill-Recorder-0.1.1-preview.1-macOS-arm64-unsigned-preview.zip',
-  sha256: 'a8c7099faac95597b18aa32aa88166d77ef0faeb3b8f132208f31ac1954ee7ed',
+  filename: 'Better-Skill-Recorder-0.1.2-preview.1-macOS-arm64-unsigned-preview.zip',
+  sha256: '7a10ae9604b6699c562729afc41e54c352a092e2366f26df981b11c3958b8606',
 };
 export const content = {
   zh: {
@@ -103,7 +103,7 @@ export function installationPrompt(locale) {
 ZIP：${base}/${release.filename}
 校验文件：${base}/SHA256SUMS.txt
 4. 确认校验文件包含准确的目标文件名，计算 ZIP 的 SHA-256，必须同时匹配校验文件及固定值 ${release.sha256}。任一不匹配立即停止，不解压或运行。
-5. 检查 ZIP 条目，拒绝绝对路径和含 .. 的路径，再解压到独立临时目录。仅安装 Better Skill Recorder.app，确认 bundle ID 为 com.betterskillrecorder.app、版本为 0.1.1-preview.1、架构为 arm64；运行 codesign --verify --deep --strict 检查完整性。临时签名验证不代表 Apple 公证或信任。
+5. 检查 ZIP 条目，拒绝绝对路径和含 .. 的路径，再解压到独立临时目录。仅安装 Better Skill Recorder.app，确认 bundle ID 为 com.betterskillrecorder.app、版本为 0.1.2-preview.1、架构为 arm64；运行 codesign --verify --deep --strict 检查完整性。临时签名验证不代表 Apple 公证或信任。
 6. 安装到 /Applications/Better Skill Recorder.app。若已存在，先询问是否替换，确认 App 已退出，并为旧 App 做可恢复备份。权限不足时请我处理，不自动 sudo，不删除录制、配置、钥匙串或其他用户数据。
 7. 报告版本、路径、校验结果，询问是否打开。若被 Gatekeeper 拦截，引导我在系统设置 → 隐私与安全性手动放行，不要运行 xattr 绕过、禁用 Gatekeeper 或重置 TCC。
 8. 引导我自行授权录屏（旁白另需麦克风），重启 App，在模型管理填写 BaseURL、模型 ID 和 API 密钥。不要索取、读取或输出密码与密钥，不自动开始录制。`;
@@ -114,7 +114,7 @@ ZIP：${base}/${release.filename}
 ZIP: ${base}/${release.filename}
 Checksums: ${base}/SHA256SUMS.txt
 4. Confirm the checksum file names exactly the expected ZIP. Calculate SHA-256 and require a match with both the checksum file and this pinned value: ${release.sha256}. Stop on any mismatch; do not extract or run.
-5. Reject ZIP entries with absolute paths or .. traversal before extracting to a separate temporary directory. Install only Better Skill Recorder.app. Verify bundle ID com.betterskillrecorder.app, version 0.1.1-preview.1 and arm64 architecture. Run codesign --verify --deep --strict for integrity. Ad-hoc signature verification is not Apple notarization or a trust guarantee.
+5. Reject ZIP entries with absolute paths or .. traversal before extracting to a separate temporary directory. Install only Better Skill Recorder.app. Verify bundle ID com.betterskillrecorder.app, version 0.1.2-preview.1 and arm64 architecture. Run codesign --verify --deep --strict for integrity. Ad-hoc signature verification is not Apple notarization or a trust guarantee.
 6. Install to /Applications/Better Skill Recorder.app. If it exists, ask before replacing, ensure it has quit, and keep a recoverable backup. Ask me to handle missing permissions; do not automatically sudo or delete recordings, configuration, keychain entries or other data.
 7. Report the version, path and checksum result, and ask before opening. For Gatekeeper, guide me to manually allow it in System Settings > Privacy & Security. Do not use xattr bypasses, disable Gatekeeper or reset TCC.
 8. Guide me to grant screen recording (microphone only for narration), restart and enter my own BaseURL, model ID and API key. Never request, read or print passwords or keys. Do not start recording automatically.`;

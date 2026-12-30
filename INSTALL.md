@@ -24,12 +24,12 @@ administrator rather than weakening system security.
 
 ## Download and verify
 
-1. Open [Preview V0.1.1](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.1)
+1. Open [Preview V0.1.2](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.2)
 2. Download the macOS ARM64 ZIP and `SHA256SUMS.txt`
 3. In Terminal, calculate the ZIP checksum:
 
    ```bash
-   shasum -a 256 "/path/to/Better-Skill-Recorder-0.1.1-preview.1-macOS-arm64-unsigned-preview.zip"
+   shasum -a 256 "/path/to/Better-Skill-Recorder-0.1.2-preview.1-macOS-arm64-unsigned-preview.zip"
    ```
 
 4. Compare every character with the release checksum

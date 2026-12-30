@@ -3,6 +3,13 @@
 All notable user-facing changes are recorded here. The project follows Semantic Versioning
 while it remains pre-1.0.
 
+## Preview V0.1.2
+
+- Update Electron to 43.10.1, Sharp to 0.35.6, libvips to 8.18.8 and get-windows to 10.0.0.
+- Refresh reviewed source and license digests. Check unpacked Apple Silicon components during packaging.
+- Run tests, type checks, the application build and npm audit on Linux independently of the Apple Silicon queue.
+- Use Node 24 Actions, default to macOS 26 ARM64 and offer macOS 15 ARM64 for manual runs.
+
 ## Preview V0.1.1
 
 - Check outgoing model text in analysis and both builders. Bind credentials to endpoint origins.

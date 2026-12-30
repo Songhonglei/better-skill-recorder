@@ -1,10 +1,10 @@
-# Better Skill Recorder · Preview V0.1.1
+# Better Skill Recorder · Preview V0.1.2
 
 把一次真实操作录制下来，整理成可以交给 AI 智能体使用的 Skill
 
 ## 下载与安装
 
-- [下载 Preview V0.1.1](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.1)
+- [下载 Preview V0.1.2](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.2)
 - 当前支持 Apple Silicon Mac（M 系列），Intel Mac / Windows / Linux 安装包暂未支持
 - 普通用户不需要 Node、npm 或 GitHub Copilot；这些开发工具不是安装前提
 - 这是 **Unsigned Preview**：采用临时签名，未经 Apple Developer ID 签名和公证，尚未完成独立干净 Mac 的全流程验收
