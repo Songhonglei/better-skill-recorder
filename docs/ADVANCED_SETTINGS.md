@@ -17,6 +17,8 @@
 快捷键可用性以系统注册结果为准，不保证识别所有第三方应用内部非全局快捷键
 录入快捷键期间暂时解除当前绑定，离开输入框、切换窗口或关闭页面时恢复
 
+其他字段错误不会缩短已保存的保留期。保留设置无法读取时，暂停自动清理，确认天数并保存后恢复。录制中断时可下载保留文件，后处理失败时可重新处理。
+
 保留检查在启动时及每小时执行；会话库打开、录制或模型任务进行中时延后，后台转写、后处理及带未完成标记的会话被跳过。移入废纸篓失败会保留原文件并记录日志，不回退为永久删除。可从废纸篓恢复后延长保留天数，避免再次过期
 
 快捷键采用禁用名单 + 系统注册检查两层策略。名单包括刷新、编辑、窗口/标签操作、系统截图、锁屏及开发者工具等高频组合；修饰键顺序统一后匹配。旧文件中的禁用组合仅替换为默认快捷键，不重置时长/音频配置
@@ -41,6 +43,8 @@ MB uses 1024 × 1024 bytes. Raising the audio limit can increase peak decoding m
 Settings cannot change while recording or while a recording starts/stops. Shortcut capture
 temporarily releases the current binding and restores it on blur or window close. A successful
 system registration cannot detect every third-party app's internal shortcut.
+
+Invalid unrelated settings preserve the retention period. Unreadable retention settings pause automatic cleanup until saved again.
 
 Retention runs at startup and hourly, deferring while the library is open or recording/model
 tasks are active. Transcription, post-processing and unfinished sessions are skipped. Trash

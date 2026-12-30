@@ -52,10 +52,13 @@ async function getEngine(): Promise<Engine | null> {
  * overlaps. Never logs or returns the raw value except inside the match's
  * in-memory `value` field.
  */
-export async function scanSecrets(text: string): Promise<SensitiveMatch[]> {
+export async function scanSecrets(text: string, strict = false): Promise<SensitiveMatch[]> {
   if (!text || !text.trim()) return [];
   const engine = await getEngine();
-  if (!engine) return [];
+  if (!engine) {
+    if (strict) throw new Error("Secret scanner unavailable. Sending stopped.");
+    return [];
+  }
   try {
     const result = await engine.lintSource({
       source: { content: text, filePath: "session.txt", ext: ".txt", contentType: "text" },
@@ -68,6 +71,7 @@ export async function scanSecrets(text: string): Promise<SensitiveMatch[]> {
     }
     return matches;
   } catch (err) {
+    if (strict) throw new Error("Secret scan failed. Sending stopped.");
     log.warn("secret scan failed:", err instanceof Error ? err.message : err);
     return [];
   }

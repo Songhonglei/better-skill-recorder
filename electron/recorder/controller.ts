@@ -1,3 +1,5 @@
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { app } from "electron";
@@ -99,6 +101,7 @@ export class RecorderController {
   private readonly bus = new EventBus();
   private readonly host: CollectorHost;
   private activeCollectors: readonly Collector[] = [];
+  private captureIssues = new Set<string>();
   private video: SessionVideoRecorder | null = null;
   private audio: SessionAudioRecorder | null = null;
   private transition: RecorderStatus["transition"] = "none";
@@ -115,6 +118,18 @@ export class RecorderController {
   private readonly processingDirs = new Set<string>();
 
   isProcessing(dir: string): boolean { return this.processingDirs.has(dir); }
+
+  async retryProcessing(dir: string): Promise<void> {
+    if (!lstatSync(dir).isDirectory() || this.processingDirs.has(dir) || this.store?.dir === dir)
+      throw new Error("Recording is busy or unavailable.");
+    const meta = JSON.parse(readFileSync(path.join(dir, "session.json"), "utf8"));
+    if (!meta.stoppedAt || meta.id !== path.basename(dir)) throw new Error("Export the interrupted recording for recovery.");
+    this.schedulePostProcess(dir);
+    this.emit();
+    await this.whenProcessed();
+    if (existsSync(path.join(dir, ".processing-pending")) || !existsSync(path.join(dir, "bundle.json")))
+      throw new Error("Processing failed. Check disk space and retry.");
+  }
 
   async recoverProcessing(dirs: string[]): Promise<void> {
     for (const dir of dirs) {
@@ -312,6 +327,7 @@ export class RecorderController {
     this.transition = "starting";
     this.microphone = { state: "off", error: null, activeDevice: null };
     this.lastFinish = null;
+    this.captureIssues.clear();
     this.emit();
 
     let store: SessionStore;
@@ -358,6 +374,7 @@ export class RecorderController {
             options?.screenDisplayId,
           );
         } catch (error) {
+          this.captureIssues.add("video");
           log.warn("video start failed:", error instanceof Error ? error.message : error);
           this.video = null;
         }
@@ -528,6 +545,7 @@ export class RecorderController {
       try {
         await this.audio.disable();
       } catch (error) {
+        this.captureIssues.add("audio");
         log.warn("microphone stop failed:", error instanceof Error ? error.message : error);
       }
     }
@@ -537,7 +555,10 @@ export class RecorderController {
       try {
         const result = await this.video.stop();
         videoStartEpoch = readStartEpoch(result);
+        if (!result || (typeof result === "object" && "partial" in result && result.partial))
+          this.captureIssues.add("video");
       } catch (error) {
+        this.captureIssues.add("video");
         log.warn("video stop failed:", error instanceof Error ? error.message : error);
       }
       this.video = null;
@@ -547,6 +568,7 @@ export class RecorderController {
       try {
         await this.audio.finish(videoStartEpoch);
       } catch (error) {
+        this.captureIssues.add("audio");
         log.warn("microphone finalization failed:", error instanceof Error ? error.message : error);
       }
       this.audio = null;
@@ -561,7 +583,16 @@ export class RecorderController {
     try {
       store.finalize(Date.now());
       await store.whenClosed();
+      if (store.writeError) {
+        this.captureIssues.add("events");
+        finalizeError = store.writeError.message;
+      }
+      if (this.captureIssues.size) {
+        store.meta.captureWarning = [...this.captureIssues].join(", ");
+        store.writeMeta();
+      }
     } catch (error) {
+      this.captureIssues.add("metadata");
       finalizeError = error instanceof Error ? error.message : String(error);
       log.warn("session finalization failed:", finalizeError);
       store.dispose();
@@ -603,7 +634,9 @@ export class RecorderController {
     this.store = null;
     this.lastCompleted = { id: store.meta.id, dir: store.dir };
     this.lastProcessed = false;
-    this.lastFinish = { sessionId: store.meta.id, outcome: "saved" };
+    this.lastFinish = this.captureIssues.size
+      ? { sessionId: store.meta.id, outcome: "partial", warning: [...this.captureIssues].join(", ") }
+      : { sessionId: store.meta.id, outcome: "saved" };
     this.transition = "none";
     log.info("Recording stopped:", store.meta.id, `(${store.eventCount} events)`);
     this.emit();
@@ -624,12 +657,13 @@ export class RecorderController {
     this.processingDirs.add(dir);
     const processing = this.runPostProcess(dir, Promise.resolve());
     this.processing.add(processing);
-    void processing.finally(() => { this.processing.delete(processing); this.processingDirs.delete(dir); });
+    void processing.finally(() => { this.processing.delete(processing); });
   }
 
   private async runPostProcess(dir: string, closed: Promise<void>): Promise<void> {
     if (!this.deps.postProcess) {
       if (this.lastCompleted?.dir === dir) this.lastProcessed = true;
+      this.processingDirs.delete(dir);
       this.emit();
       return;
     }
@@ -642,6 +676,7 @@ export class RecorderController {
     } catch (error) {
       log.warn("post-processing failed:", error instanceof Error ? error.message : error);
     } finally {
+      this.processingDirs.delete(dir);
       this.emit();
     }
   }

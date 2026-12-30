@@ -88,7 +88,7 @@ function isLocalAbsolutePath(value: string): boolean {
 
 async function sensitiveMatches(text: string): Promise<SensitiveMatch[]> {
   if (!text) return [];
-  return resolveOverlaps([...(await scanSecrets(text)), ...scanStructuredPii(text)]);
+  return resolveOverlaps([...(await scanSecrets(text, true)), ...scanStructuredPii(text)]);
 }
 
 async function valueIsSensitive(name: string, value: string): Promise<boolean> {
@@ -109,14 +109,46 @@ function replaceCapturedValues(
   text: string,
   values: BuiltSkill["values"],
   replacements: Map<string, string>,
+  warnings: Set<string>,
 ): string {
-  let cleaned = text;
-  for (const value of [...values].sort((a, b) => b.value.length - a.value.length)) {
-    const replacement = replacements.get(value.id);
-    if (!value.value || !replacement) continue;
-    cleaned = cleaned.split(value.value).join(replacement);
+  const literals = new Map<string, string>();
+  const privateValues = new Set<string>();
+  for (const { id, value } of values) {
+    const replacement = replacements.get(id);
+    if (!value || !replacement) continue;
+    if (replacement.startsWith("{{env.") || /^\d{5,}$/.test(value)) privateValues.add(value);
+    if (value.trim().length < 3 || /^\d+$/.test(value)) {
+      if (text.includes(value)) warnings.add("Check short constants and numbers before sharing.");
+      continue;
+    }
+    literals.set(value, replacement);
   }
-  return cleaned;
+  // One pass over plain text only. Never rewrite a token or a prior substitution.
+  const keys = [...literals.keys()].sort((a, b) => b.length - a.length);
+  const pattern = keys.length ? new RegExp(keys.map(key => key.replace(/[.*+?^$()|[\]\\]/g, "\\$&")).join("|"), "gu") : null;
+  return tokenize(text).map(part => {
+    if (part.kind === "token") {
+      const token = replacements.get(part.id);
+      if (!token) throw new Error("Unknown Skill value: " + part.id);
+      return token;
+    }
+    for (const value of privateValues) {
+      if (!literals.has(value) && part.text.includes(value)) {
+        throw new Error("Replace literal private values with their named placeholders before sharing.");
+      }
+    }
+    if (!pattern) return part.text;
+    return part.text.replace(pattern, (match: string, offset: number) => {
+      const before = part.text[offset - 1] ?? "";
+      const after = part.text[offset + match.length] ?? "";
+      if ((/^\w/.test(match) && /\w/.test(before)) || (/\w$/.test(match) && /\w/.test(after))) {
+        if (privateValues.has(match)) throw new Error("Review embedded private values before sharing.");
+        warnings.add("Check text that contains part of a configured value before sharing.");
+        return match;
+      }
+      return literals.get(match)!;
+    });
+  }).join("");
 }
 
 function replaceRanges(
@@ -300,11 +332,11 @@ export async function prepareSkillPackage(
     if (isLocalAbsolutePath(value.value)) state.portablePathCount++;
   }
 
-  let body = replaceCapturedValues(skill.body, skill.values, replacements);
-  body = normalizeSkillTerminology(renderTokens(body, replacements));
+  const reviews = new Set<string>();
+  let body = normalizeSkillTerminology(replaceCapturedValues(skill.body, skill.values, replacements, reviews));
   body = await sanitizeResidualText(body, state);
   let description = normalizeSkillTerminology(
-    replaceCapturedValues(skill.description.trim(), skill.values, replacements),
+    replaceCapturedValues(skill.description.trim(), skill.values, replacements, reviews),
   );
   if ((await sensitiveMatches(description)).length || LOCAL_PATH_RE.test(description)) {
     description = /[\u3400-\u9fff]/.test(skill.description)
@@ -330,7 +362,14 @@ export async function prepareSkillPackage(
   }
   files.set(".gitignore", ["config.json", ".env", ".DS_Store", "__MACOSX/", "*.log", ""].join("\n"));
 
-  const warnings: string[] = [];
+  for (const text of [description, body]) {
+    if (/\{\{\s*\{\{/.test(text)) throw new Error("Nested Skill placeholder.");
+    for (const [, kind, key] of text.matchAll(/\{\{(config|env)\.([\w]+)\}\}/g)) {
+      if (!(kind === "env" ? state.env.has(key) : Object.hasOwn(state.config, key)))
+        throw new Error("Unresolved Skill placeholder: " + key);
+    }
+  }
+  const warnings = [...reviews];
   if (HOST_SPECIFIC_RE.test(body)) {
     warnings.push("The instructions still mention a host-specific agent or integration; review before publishing.");
   }

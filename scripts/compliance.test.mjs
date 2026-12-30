@@ -896,6 +896,6 @@ test("source and release instructions remain compliance-preserving", async () =>
   assert.match(checksWorkflow, /npm run compliance:prepare/);
   assert.match(previewWorkflow, /CSC_IDENTITY_AUTO_DISCOVERY: "false"/);
   assert.match(previewWorkflow, /npm run dist:portable:mac/);
-  assert.match(previewWorkflow, /shasum -a 256 release\/\*\.zip/);
+  assert.match(previewWorkflow, /bash scripts\/release-checksum\.sh/);
   assert.doesNotMatch(previewWorkflow, /windows-latest/i);
 });

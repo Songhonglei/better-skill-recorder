@@ -49,11 +49,11 @@ import { isValidSessionId, sessionDir } from "./recorder/session-store";
 import {
   INACTIVE_FRAME_REDACTOR,
   OcrFrameRedactor,
-  WITHHOLD_FRAME_REDACTOR,
 } from "./sensitive/frame-redact";
 import type { SensitiveModelManager } from "./sensitive/model-manager";
 import { buildRedactor, loadSensitiveReport, saveSensitiveReport, scanSession } from "./sensitive/scanner";
-import { deleteSession, listSessions } from "./sessions";
+import { AnalysisTasks } from "./analysis-tasks";
+import { deleteSession, listSessions, sessionCounts, invalidateSize } from "./sessions";
 import { loadPersistedSkill, SkillBuilder, type SkillTarget } from "./skillbuilder/builder";
 import { writeSkillPackage } from "./skillbuilder/universal-package";
 
@@ -71,6 +71,7 @@ export function registerIpc(
   sensitiveModels: SensitiveModelManager,
   isRecordingStartPending: () => boolean,
   ensureAgentReady: () => Promise<void>,
+  tasks = new AnalysisTasks(),
 ): void {
   ipcMain.handle(IPC.stop, () => recorder.stop());
   ipcMain.handle(IPC.discard, () => recorder.discard());
@@ -173,19 +174,15 @@ export function registerIpc(
   ipcMain.handle(IPC.sensitiveModelStatus, () => sensitiveModels.status());
   ipcMain.handle(IPC.sensitiveSetAdvanced, (_event, enabled: boolean) => {
     if (typeof enabled !== "boolean") return { ok: false, error: "Invalid preference." };
-    return sensitiveModels.setAdvanced(enabled);
+    if (tasks.busy() || describer.isBusy() || builder.isBusy() || automationBuilder.isBusy()) {
+      return { ok: false, error: "Finish the current task before changing protection." };
+    }
+    return Promise.all([describer.evictIdle(), builder.evictIdle(), automationBuilder.evictIdle()])
+      .then(() => sensitiveModels.setAdvanced(enabled));
   });
   ipcMain.handle(IPC.sensitiveDownloadModels, () => sensitiveModels.downloadModels());
 
-  /**
-   * Run the on-device pre-send scan and build the redaction context threaded into
-   * the describer. Gated by the single protection opt-out (on by default): when it
-   * is on, the text layers (secretlint + structured PII, which need no model) mask
-   * the outgoing text and the frame-OCR layer blurs on-screen matches once its model
-   * is ready; when the user has opted out, nothing is scanned and raw text + frames
-   * are sent. Non-blocking: a scan failure still lets analysis run — text goes out
-   * unmasked but frames are withheld so an error can't leak on-screen secrets.
-   */
+  // Scan before analysis. A separate outbound guard checks each actual payload.
   const buildRedaction = async (
     sessionId: string,
   ): Promise<{ redaction: RedactionContext; report?: SensitiveReport }> => {
@@ -207,13 +204,7 @@ export function registerIpc(
       const frameRedactor = new OcrFrameRedactor({ ocr: sensitiveModels.getOcr(), knownValues: values });
       return { redaction: { redactText, frameRedactor }, report };
     } catch (err) {
-      log.warn("sensitive scan failed; proceeding without text redaction:", err instanceof Error ? err.message : err);
-      // Protection is on but the scan threw: we have no values to mask text with, but we
-      // must NOT serve raw frames, so withhold them so a scan error can't leak on-screen
-      // secrets.
-      return {
-        redaction: { redactText: (t) => t, frameRedactor: WITHHOLD_FRAME_REDACTOR },
-      };
+      throw new Error("Sensitive scan failed. Analysis stopped before sending.");
     }
   };
 
@@ -237,69 +228,34 @@ export function registerIpc(
     return images ? { ...report, images } : report;
   };
 
-  ipcMain.handle(
-    IPC.analyze,
-    async (_event, sessionId?: string, language?: "en" | "zh-CN"): Promise<AnalyzeResult> => {
-      const id = resolveSessionId(sessionId);
-      if (!id) return { ok: false, error: "No completed session to analyze yet." };
-      if (!isValidSessionId(id)) return { ok: false, error: "Unknown session." };
-      if (recorder.isProcessing(sessionDir(id))) return { ok: false, error: "This recording is still being processed" };
-      try {
-        await ensureAgentReady();
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
-      }
-      // Transcribe any recorded voice first so analysis never silently runs without
-      // the user's spoken intent. Downloads the model on first use. Best-effort: a
-      // failure here falls through to analyzing without voice (the error is surfaced
-      // via the narration status affordance and the audio stays saved).
-      await narration.ensureTranscribedForAnalysis(id);
-      // On-device pre-send redaction (non-blocking): mask secrets/credentials/PII in
-      // every outgoing text field — and, under Advanced protection, blur on-screen
-      // text in frames — before anything reaches the configured provider. Analysis always
-      // proceeds; the (raw-value-free) report is returned purely for a UI summary.
-      const { redaction, report } = await buildRedaction(id);
-      try {
-        const analysis = await describer.analyze(id, redaction, language);
-        const review = summarizeProtection(report, redaction);
-        saveSensitiveReport(id, review);
-        return { ok: true, analysis, review };
-      } catch (err) {
-        const error = err instanceof Error ? err.message : String(err);
-        log.warn("analyze failed:", error);
-        return { ok: false, error };
-      }
-    },
-  );
-
-  ipcMain.handle(
-    IPC.analyzeFeedback,
-    async (_event, input: AnalysisFeedbackInput): Promise<AnalyzeResult> => {
-      if (!isValidSessionId(input?.sessionId)) return { ok: false, error: "Unknown session." };
-      try {
-        await ensureAgentReady();
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
-      }
-      // Re-scan + rebind the redactor so the feedback round stays masked too.
-      const { redaction, report } = await buildRedaction(input.sessionId);
-      try {
-        const analysis = await describer.feedback(
-          input.sessionId,
-          { overall: input.overall, steps: input.steps ?? [] },
-          redaction,
-          input.language,
-        );
-        const review = summarizeProtection(report, redaction);
-        saveSensitiveReport(input.sessionId, review);
-        return { ok: true, analysis, review };
-      } catch (err) {
-        const error = err instanceof Error ? err.message : String(err);
-        log.warn("feedback failed:", error);
-        return { ok: false, error };
-      }
-    },
-  );
+  function analyze(id: string | null, language?: "en" | "zh-CN", feedback?: AnalysisFeedbackInput): Promise<AnalyzeResult> {
+    if (!id || !isValidSessionId(id)) return Promise.resolve({ ok: false, error: "Unknown session." });
+    return tasks.run(id, async signal => {
+      if (recorder.isProcessing(sessionDir(id))) throw new Error("This recording is still being processed");
+      await ensureAgentReady();
+      signal.throwIfAborted();
+      // The local transcript can be shared with another operation. Stop waiting
+      // immediately without tearing down a shared model or uploading its result.
+      const canceled = new Promise<never>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+      if (!feedback) await Promise.race([narration.ensureTranscribedForAnalysis(id), canceled]);
+      signal.throwIfAborted();
+      const { redaction, report } = await Promise.race([buildRedaction(id), canceled]);
+      signal.throwIfAborted();
+      const analysis = feedback
+        ? await describer.feedback(id, { overall: feedback.overall, steps: feedback.steps ?? [] }, redaction, language, signal)
+        : await describer.analyze(id, redaction, language, signal);
+      const review = summarizeProtection(report, redaction);
+      saveSensitiveReport(id, review);
+      invalidateSize(id);
+      return { ok: true, analysis, review };
+    });
+  }
+  ipcMain.handle(IPC.analyze, (_event, id?: string, language?: "en" | "zh-CN") =>
+    analyze(resolveSessionId(id), language));
+  ipcMain.handle(IPC.analyzeFeedback, (_event, input: AnalysisFeedbackInput) =>
+    analyze(input?.sessionId, input?.language, input));
 
   ipcMain.handle(IPC.getAnalysis, (_event, sessionId: string) =>
     isValidSessionId(sessionId) ? loadPersistedAnalysis(sessionId) : null,
@@ -312,11 +268,13 @@ export function registerIpc(
   ipcMain.handle(IPC.updateAnalysis, async (_event, input: AnalysisEditInput): Promise<AnalyzeResult> => {
     if (!isValidSessionId(input?.sessionId)) return { ok: false, error: "Unknown session." };
     try {
+      if (tasks.busy(input.sessionId)) throw new Error("Analysis in progress.");
       const analysis = await describer.edit(input.sessionId, {
         title: input.title,
         intent: input.intent,
         steps: input.steps,
       });
+      invalidateSize(input.sessionId);
       return { ok: true, analysis };
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
@@ -326,11 +284,25 @@ export function registerIpc(
   });
 
   ipcMain.handle(IPC.cancelAnalysis, async (_event, sessionId: string) => {
-    if (isValidSessionId(sessionId)) await describer.cancel(sessionId);
+    if (isValidSessionId(sessionId)) {
+      tasks.cancel(sessionId);
+      await describer.cancel(sessionId);
+    }
     return { ok: true };
   });
 
-  ipcMain.handle(IPC.listSessions, () => listSessions());
+  ipcMain.handle(IPC.sessionCounts, () => sessionCounts());
+  ipcMain.handle(IPC.listSessions, async () => (await listSessions()).map(row => ({
+    ...row, analyzing: tasks.busy(row.id), processing: recorder.isProcessing(sessionDir(row.id)),
+  })));
+  ipcMain.handle(IPC.retryProcessing, async (_event, id: string) => {
+    if (!isValidSessionId(id) || tasks.busy(id) || recorder.status().sessionId === id)
+      return { ok: false, error: "Recording is busy or unavailable." };
+    try {
+      await recorder.retryProcessing(sessionDir(id));
+      return { ok: true };
+    } catch (error) { return { ok: false, error: String(error) }; }
+  });
 
   ipcMain.handle(IPC.deleteSession, async (_event, sessionId: string): Promise<DeleteSessionResult> => {
     if (!isValidSessionId(sessionId)) return { ok: false, error: "Unknown session." };
@@ -340,7 +312,7 @@ export function registerIpc(
     if (recorder.status().sessionId === sessionId) {
       return { ok: false, error: "You can't delete a recording while it's still in progress." };
     }
-    if (describer.isAnalyzing(sessionId)) {
+    if (tasks.busy(sessionId) || describer.isAnalyzing(sessionId)) {
       return { ok: false, error: "This recording is being analyzed. Cancel that first, then delete." };
     }
     if (narration.isBusyWith(sessionId)) {
@@ -360,6 +332,7 @@ export function registerIpc(
       await builder.forget(sessionId);
       await automationBuilder.forget(sessionId);
       await deleteSession(sessionId);
+      tasks.changed(sessionId);
       recorder.forgetSession(sessionId); // clear the "last completed" pointer if it was this one
       return { ok: true };
     } catch (err) {
@@ -436,6 +409,7 @@ export function registerIpc(
         // asks whether the ZIP is for sharing or personal use.
         const target: SkillTarget = placement === "export" ? { kind: "session" } : { kind: "install" };
         const { skill, path: file } = await builder.create(sessionId, plan, target);
+        invalidateSize(sessionId);
         return { ok: true, skill, path: file, placement };
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);
@@ -483,6 +457,7 @@ export function registerIpc(
           path.join(sessionDir(sessionId), "skill-package.json"),
           JSON.stringify(summary, null, 2),
         );
+        invalidateSize(sessionId);
         return { ok: true, package: summary };
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);
@@ -543,6 +518,7 @@ export function registerIpc(
     try {
       await ensureAgentReady();
       const { automation, path: file } = await automationBuilder.create(sessionId, plan);
+      invalidateSize(sessionId);
       return { ok: true, automation, path: file };
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);

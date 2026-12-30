@@ -43,6 +43,7 @@ export function AdvancedSettings() {
         }}/></div>
         {reserved && <p className="advanced-validation" role="alert">{text("此快捷键在禁用名单中：", "This shortcut is reserved: ")}{reserved}</p>}
         <div className="advanced-row"><div><label htmlFor="retention-days">{text("录制保留天数", "Recording retention")}</label><p>{text("默认 30 天 · 过期记录及其分析文件移入废纸篓，已导出的文件不受影响", "Default: 30 days · expired sessions and their analysis files go to Trash; exports are unaffected")}</p></div><div className="advanced-input"><input id="retention-days" type="number" min="1" max="3650" step="1" disabled={!ready || saving} value={value.recordingRetentionDays || ""} onChange={e => update({ recordingRetentionDays: Number(e.target.value) })}/><span>{text("天", "days")}</span></div></div>
+        {value.retentionPaused && <p role="alert">{text("保留设置无法读取，已暂停自动清理。请确认天数后保存。", "Cleanup paused. Confirm retention days and save to resume.")}</p>}
         {!valid && !reserved && <p className="advanced-validation" role="alert">{text("时长须为 1–100 秒，音频为 10–1000 MB，保留 1–3650 天；快捷键须包含 Command、Control 或 Option", "Use 1–100 seconds, 10–1000 MB, 1–3650 days, and a shortcut with Command, Control or Option")}</p>}
       </section>
     </div>

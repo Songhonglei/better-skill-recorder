@@ -494,3 +494,15 @@ async function withSessionsRoot(
     await rm(root, { recursive: true, force: true });
   }
 }
+
+test("an interrupted event stream cannot report a complete save", async () => {
+  await withSessionsRoot(async () => {
+    const recorder = new RecorderController({resolveConfig:()=>({...FULL_CAPTURE,video:false}), buildCollectors:()=>[]});
+    await recorder.start();
+    const store = (recorder as unknown as {store: {eventsStream: {destroy(e: Error): void}; whenClosed(): Promise<void>}}).store;
+    store.eventsStream.destroy(new Error("simulated ENOSPC"));
+    await store.whenClosed();
+    assert.equal((await recorder.stop()).ok,false);
+    assert.equal(recorder.status().lastFinish?.outcome,"partial");
+  });
+});

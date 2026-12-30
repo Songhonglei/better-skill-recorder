@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { atomicFile } from "../atomic-file";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -305,7 +306,7 @@ export class SkillBuilder extends AgentBuilder<LiveBuild> {
     }
     mkdirSync(dir, { recursive: true });
     const file = path.join(dir, "SKILL.md");
-    writeFileSync(file, renderSkillMarkdown(skill));
+    atomicFile(file, renderSkillMarkdown(skill));
     return file;
   }
 
@@ -315,16 +316,12 @@ export class SkillBuilder extends AgentBuilder<LiveBuild> {
     const dir = path.join(baseDir, "generated-skill", name);
     mkdirSync(dir, { recursive: true });
     const file = path.join(dir, "SKILL.md");
-    writeFileSync(file, renderSkillMarkdown(skill));
+    atomicFile(file, renderSkillMarkdown(skill));
     return file;
   }
 
   private persist(dir: string, skill: BuiltSkill): void {
-    try {
-      writeFileSync(path.join(dir, "skill.json"), JSON.stringify(skill, null, 2));
-    } catch (err) {
-      log.warn("failed to persist skill:", msg(err));
-    }
+    atomicFile(path.join(dir, "skill.json"), JSON.stringify(skill, null, 2));
   }
 }
 

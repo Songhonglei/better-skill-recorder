@@ -6,6 +6,7 @@ export interface SessionMeta {
   stoppedAt: number | null;
   platform: NodeJS.Platform;
   appVersion: string;
+  captureWarning?: string;
 }
 
 /**

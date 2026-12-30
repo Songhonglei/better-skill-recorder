@@ -30,6 +30,7 @@ export interface VideoResult {
   /** Present on recordings that use captured snapshots, even when capture yielded none. */
   framesVersion?: number;
   /** Versioned source-frame manifest captured alongside the WebM. */
+  partial?: boolean;
   framesFile?: string;
   frameCount?: number;
 }
@@ -272,6 +273,7 @@ export class VideoRecorder {
     const framesFile = await this.writeFrameManifest();
     const result: VideoResult = {
       file: path.basename(file),
+      partial: failed || this.stopEpoch == null,
       startEpoch,
       stopEpoch,
       durationMs: stopEpoch - startEpoch,
@@ -280,9 +282,7 @@ export class VideoRecorder {
       framesVersion: CAPTURED_FRAME_MANIFEST_VERSION,
       ...(framesFile ? { framesFile, frameCount: this.capturedFrames.length } : {}),
     };
-    await writeFile(path.join(this.dirFor(file), "video.json"), JSON.stringify(result, null, 2)).catch(
-      (err) => log.warn("failed to write video.json:", err instanceof Error ? err.message : err),
-    );
+    await writeFile(path.join(this.dirFor(file), "video.json"), JSON.stringify(result, null, 2));
     log.info(
       `video saved: ${result.file} (${(bytes / 1_000_000).toFixed(1)} MB, ` +
         `${result.durationMs} ms, ${this.capturedFrames.length} source frames)`,

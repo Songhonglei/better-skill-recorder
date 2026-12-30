@@ -2,10 +2,10 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**Preview V0.1.0 · Apple Silicon · Unsigned Preview**
+**Preview V0.1.1 · Apple Silicon · Unsigned Preview**
 
 [项目主页 / Website](https://songhonglei.github.io/better-skill-recorder/) ·
-[下载预览版 / Download](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.0) ·
+[下载预览版 / Download](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.1) ·
 [中文安装与使用说明](docs/GETTING_STARTED.zh-CN.md) ·
 [高级设置](docs/ADVANCED_SETTINGS.md)
 
@@ -90,11 +90,11 @@ service. Install only a release downloaded from this repository and verify its S
 checksum first.
 
 1. Download the `macOS-arm64` ZIP and `SHA256SUMS.txt` from the
-   [Preview V0.1.0 release](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.0)
+   [Preview V0.1.1 release](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.1)
 2. Verify the download:
 
    ```bash
-   shasum -a 256 "/path/to/Better-Skill-Recorder-0.1.0-preview.1-macOS-arm64-unsigned-preview.zip"
+   shasum -a 256 "/path/to/Better-Skill-Recorder-0.1.1-preview.1-macOS-arm64-unsigned-preview.zip"
    ```
 
 3. Confirm the output matches the value published in `SHA256SUMS.txt`

@@ -9,7 +9,7 @@ Start from `main` with a clean working tree. Update the semantic version in
 `package.json` and `package-lock.json`:
 
 ```bash
-npm version 0.1.0-preview.1 --no-git-tag-version
+npm version 0.1.1-preview.1 --no-git-tag-version
 ```
 
 Update `CHANGELOG.md`, screenshots, README compatibility notes, model presets, and
@@ -58,7 +58,7 @@ Build on Apple Silicon and explicitly disable identity discovery:
 
 ```bash
 CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:portable:mac
-shasum -a 256 release/*.zip | tee release/SHA256SUMS.txt
+bash scripts/release-checksum.sh
 ```
 
 Verify the app and expected preview status:
@@ -97,8 +97,8 @@ its notes must disclose which clean-machine tests are still pending:
 
 ```bash
 release_commit="$(git rev-parse HEAD)"
-git tag -a preview-v0.1.0 "$release_commit" -m "Preview V0.1.0"
-git push origin HEAD:main refs/tags/preview-v0.1.0
+git tag -a preview-v0.1.1 "$release_commit" -m "Preview V0.1.1"
+git push origin HEAD:main refs/tags/preview-v0.1.1
 ```
 
 Attach the macOS ARM64 ZIP and `SHA256SUMS.txt`. The app includes version-matched

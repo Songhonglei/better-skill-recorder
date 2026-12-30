@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   AgentProviderSettings,
@@ -48,7 +48,19 @@ export function ProviderSettings({
   initial: AgentProviderSettings | null;
   onChanged: (settings: AgentProviderSettings) => void;
 }) {
-  const [baseUrl, setBaseUrl] = useState("");
+  const [baseUrl, setUrl] = useState("");
+  const draftVersion = useRef(0);
+  const originOf = (url: string) => {
+    try { return new URL(url).origin; } catch { return ""; }
+  };
+  const setBaseUrl = (next: string) => {
+    if (originOf(next) !== originOf(baseUrl)) {
+      setApiKey("");
+      setClearApiKey(false);
+      setShowKey(false);
+    }
+    setUrl(next);
+  };
   const [model, setModel] = useState("");
   const [customModelId, setCustomModelId] = useState("");
   const [vision, setVision] = useState(true);
@@ -65,6 +77,7 @@ export function ProviderSettings({
 
   useEffect(() => {
     if (!initial) return;
+    setTestResult(null);
     setVision(initial.vision);
     setApiKey("");
     setClearApiKey(false);
@@ -74,7 +87,7 @@ export function ProviderSettings({
     const presetSelected = Boolean(fallbackPreset || (matchedPreset && (
       matchedPreset.baseUrl === initial.baseUrl || matchedPreset.tokenPlanBaseUrl === initial.baseUrl
     )));
-    setBaseUrl(fallbackPreset?.baseUrl ?? initial.baseUrl);
+    setUrl(fallbackPreset?.baseUrl ?? initial.baseUrl);
     setModel(fallbackPreset?.id ?? initial.model);
     setCustomMode(!presetSelected);
     setCustomModelId(presetSelected ? "" : initial.model);
@@ -90,8 +103,13 @@ export function ProviderSettings({
     ...(clearApiKey ? { clearApiKey: true } : {}),
   }), [apiKey, baseUrl, clearApiKey, model, vision]);
 
-  const modelIdValid = Boolean(model.trim() && MODEL_ID_PATTERN.test(model.trim()));
-  const canSubmit = Boolean(baseUrl.trim() && modelIdValid);
+  useEffect(() => {
+    draftVersion.current++;
+    setTestResult(null);
+  }, [draft]);
+  const originChanged = initial?.hasApiKey && originOf(baseUrl) !== originOf(initial.baseUrl);
+  const modelIdValid = Boolean(model.trim().length <= 256 && model.trim() && MODEL_ID_PATTERN.test(model.trim()));
+  const canSubmit = Boolean(baseUrl.trim() && baseUrl.trim().length <= 2048 && modelIdValid);
   const overrides = initial?.environmentOverrides ?? [];
   const selectedPresetIndex = initial?.modelPresets.findIndex((preset) =>
     !customMode && preset.id === model.trim()
@@ -157,9 +175,11 @@ export function ProviderSettings({
     setTesting(true);
     setTestResult(null);
     setNotice(null);
-    const result = await window.skillRecorder.testAgentSettings(draft);
-    setTestResult(result);
-    setTesting(false);
+    const version = draftVersion.current;
+    try {
+      const result = await window.skillRecorder.testAgentSettings(draft);
+      if (version === draftVersion.current) setTestResult(result);
+    } finally { setTesting(false); }
   };
 
   const reload = async () => {
@@ -191,7 +211,7 @@ export function ProviderSettings({
 
   return (
     <section className="provider-page">
-      <div className="provider-scroll">
+      <div className="provider-scroll" inert={saving || reloading}>
       {!initial.configured && (
         <div className="provider-onboarding" role="status">
           <span>01</span>
@@ -240,7 +260,7 @@ export function ProviderSettings({
                     ))}
                   </select>
                 ) : (
-                  <input id="provider-custom-model-id" value={model}
+                  <input id="provider-custom-model-id" maxLength={256} value={model}
                     onChange={(event) => {
                       setModel(event.target.value); setCustomModelId(event.target.value);
                       setTestResult(null); setNotice(null);
@@ -281,7 +301,7 @@ export function ProviderSettings({
                   </label>
                 )}
               </div>
-              <input id="provider-base-url" type="url" value={baseUrl}
+              <input id="provider-base-url" maxLength={2048} type="url" value={baseUrl}
                 onChange={(event) => { setBaseUrl(event.target.value); setTestResult(null); setNotice(null); }}
                 placeholder="https://api.example.com/v1" spellCheck={false} />
               <small>The app appends /chat/completions when needed</small>
@@ -291,7 +311,7 @@ export function ProviderSettings({
                 <label htmlFor="provider-api-key"><KeyGlyph /><span>API Key</span></label>
                 {initial.hasApiKey && initial.apiKeySource === "secure-storage" && (
                   <label className="provider-inline-check provider-clear-key">
-                    <input type="checkbox" checked={clearApiKey} onChange={(event) => { setClearApiKey(event.target.checked); setApiKey(""); }} />
+                    <input type="checkbox" checked={clearApiKey} onChange={(event) => { setClearApiKey(event.target.checked); setApiKey(""); setNotice(null); }} />
                     <span>Delete the stored key after saving</span>
                   </label>
                 )}
@@ -299,11 +319,11 @@ export function ProviderSettings({
               <div className="provider-secret-input">
                 <input id="provider-api-key" type={showKey ? "text" : "password"} value={apiKey}
                   onChange={(event) => { setApiKey(event.target.value); setClearApiKey(false); setTestResult(null); setNotice(null); }}
-                  placeholder={initial.hasApiKey ? "Stored — enter to replace" : "Optional for local endpoints"}
+                  placeholder={initial.hasApiKey && !originChanged ? "Stored — enter to replace" : "Optional for local endpoints"}
                   disabled={clearApiKey} autoComplete="new-password" spellCheck={false} />
                 <button type="button" onClick={() => setShowKey((shown) => !shown)} disabled={!apiKey}>{showKey ? "Hide" : "Show"}</button>
               </div>
-              <small>{initial.apiKeySource === "secure-storage"
+              <small>{originChanged ? "New endpoint. Enter its own key if required." : initial.apiKeySource === "secure-storage"
                 ? "Encrypted by the operating system for secure storage"
                 : initial.apiKeySource === "environment"
                   ? "Supplied by the process environment"
@@ -336,7 +356,7 @@ export function ProviderSettings({
                 <small>Open the global model settings</small>
               </span>
             </button>
-            <button type="button" className="provider-config-action" onClick={() => void reload()} disabled={reloading}>
+            <button type="button" className="provider-config-action" onClick={() => void reload()} disabled={reloading || testing || saving}>
               <span className="provider-capability-icon"><ReloadGlyph /></span>
               <span className="provider-action-copy">
                 <strong>{reloading ? "Reloading…" : "Load from configuration file"}</strong>
@@ -354,10 +374,10 @@ export function ProviderSettings({
           {testResult?.latencyMs != null && <code>{testResult.latencyMs} ms</code>}
         </span>
         <div className="ws-foot-actions">
-          <button type="button" className="secondary provider-test" onClick={() => void test()} disabled={!canSubmit || testing || saving}>
+          <button type="button" className="secondary provider-test" onClick={() => void test()} disabled={!canSubmit || testing || saving || reloading}>
             {testing ? <><span className="spinner" /> Testing…</> : "Test connection"}
           </button>
-          <button type="button" className="record-cta" onClick={() => void save()} disabled={!canSubmit || testing || saving}>
+          <button type="button" className="record-cta" onClick={() => void save()} disabled={!canSubmit || testing || saving || reloading}>
             {saving ? "Activating…" : "Save & activate"}
           </button>
         </div>

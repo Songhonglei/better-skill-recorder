@@ -126,10 +126,13 @@ export function Recorder() {
   const narrationSettingsRef = useRef<HTMLElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
 
+  const countRequest = useRef(0);
   const refreshCount = useCallback(async () => {
-    const list = await window.skillRecorder.listSessions();
-    setSessionCount(list.length);
-    setPendingCount(list.filter((s) => !s.analysis).length);
+    const request = ++countRequest.current;
+    const counts = await window.skillRecorder.sessionCounts().catch(() => null);
+    if (!counts || request !== countRequest.current) return;
+    setSessionCount(counts.total);
+    setPendingCount(counts.pending);
   }, []);
 
   const applyRecorderStatus = useCallback((next: RecorderStatus) => {
@@ -144,7 +147,7 @@ export function Recorder() {
     void window.skillRecorder.microphoneSettings().then(setMicrophoneSettings);
     void window.skillRecorder.screenSettings().then(setScreenSettings);
     void window.skillRecorder.sensitiveModelStatus().then(setSensitive);
-    void refreshCount();
+    const offCounts = window.skillRecorder.onSessionsChanged(refreshCount);
     const offRecorder = window.skillRecorder.onStatusChanged(applyRecorderStatus);
     const offNarration = window.skillRecorder.onNarrationStatusChanged(setNarrationStatus);
     const offMicrophones =
@@ -153,6 +156,7 @@ export function Recorder() {
       window.skillRecorder.onScreenSettingsChanged(setScreenSettings);
     const offSensitive = window.skillRecorder.onSensitiveModelStatusChanged(setSensitive);
     return () => {
+      offCounts();
       offRecorder();
       offNarration();
       offMicrophones();
@@ -291,7 +295,7 @@ export function Recorder() {
   // Refresh the library count whenever a recording finishes.
   useEffect(() => {
     if (!recording) void refreshCount();
-  }, [recording, refreshCount]);
+  }, [recording, status?.lastSession?.processed, refreshCount]);
 
   useEffect(() => {
     if (!recording || startedAt == null) {
@@ -453,6 +457,8 @@ export function Recorder() {
         <div className="transport-sub">
           {recording
             ? `${status?.eventCount ?? 0} events captured`
+            : status?.lastFinish?.outcome === "partial"
+              ? "Incomplete recording. Check the recording details"
             : justSaved
               ? "Capture saved. Open Sessions to analyze"
               : justDiscarded

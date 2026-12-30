@@ -1,5 +1,15 @@
 """Read-only browser checks for the static project website; requires Playwright."""
 import sys
+import json
+import re
+import subprocess
+
+release = json.loads(subprocess.check_output([
+    "node", "--input-type=module", "-e",
+    "import {release} from './website/content.mjs'; console.log(JSON.stringify(release))"
+]))
+assert re.fullmatch(r'[0-9a-f]{64}', release['sha256'])
+
 from playwright.sync_api import sync_playwright
 
 base = sys.argv[1].rstrip('/') if len(sys.argv) > 1 else 'http://127.0.0.1:8765'
@@ -22,13 +32,12 @@ with sync_playwright() as p:
             assert page.locator('details').first.get_attribute('open') is not None
             page.locator('summary').first.click()
             expected = page.locator('#agent-prompt').input_value()
-            assert '9df19fc7234abd7a3c677855e932ed3fb7fc0516fd49388fadb849d2abb2ee15' in expected
-            assert '/releases/download/preview-v0.1.0/' in expected
+            assert release['sha256'] in expected
+            assert f"/releases/download/{release['tag']}/{release['filename']}" in expected
             page.locator('#copy-prompt').click()
             page.wait_for_function("document.querySelector('#copy-status').textContent === document.querySelector('#copy-prompt').dataset.copied")
             assert page.evaluate('navigator.clipboard.readText()') == expected
             page.evaluate('window.scrollTo(0,0)')
-            page.screenshot(path=f'/tmp/website-{lang}-{width}.png', full_page=True)
             print(f'PASS {lang} {width}px: layout, FAQ, copy, pinned download')
         page.goto(f'{base}/{filename}#agent-install', wait_until='networkidle')
         page.locator('.language').click()

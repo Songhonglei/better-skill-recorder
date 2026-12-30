@@ -1,3 +1,4 @@
+import { protectOutbound } from "../sensitive/outbound";
 import { AgentRuntimeError } from "./errors";
 import type {
   AgentConnectionStatus,
@@ -25,6 +26,7 @@ export interface OpenAICompatibleRuntimeConfig {
   model: string;
   /** Enabled by default; set false only for a model known not to accept images. */
   supportsVision?: boolean;
+  protectionEnabled?: () => boolean;
   maxTurns?: number;
   maxToolCallsPerTurn?: number;
   maxRepairAttempts?: number;
@@ -232,6 +234,8 @@ class OpenAICompatibleSession implements AgentSession {
       maxRepairAttempts: number;
     },
     private readonly onDispose: () => void,
+    private readonly protectionEnabled?: () => boolean,
+    private readonly protectedSession = protectionEnabled?.() ?? false,
   ) {
     this.history = [{ role: "system", content: systemInstructions }];
     this.toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
@@ -258,9 +262,10 @@ class OpenAICompatibleSession implements AgentSession {
     };
     this.active = active;
     const historyCheckpoint = this.history.length;
-    this.history.push({ role: "user", content: prompt });
-
     try {
+      const content = this.protectedSession ? await protectOutbound(prompt) : prompt;
+      controller.signal.throwIfAborted();
+      this.history.push({ role: "user", content });
       await this.runLoop(active);
     } catch (error) {
       if (!this.disposed) this.history.length = historyCheckpoint;
@@ -354,9 +359,14 @@ class OpenAICompatibleSession implements AgentSession {
         this.history.push({
           role: "tool",
           tool_call_id: call.id,
-          content: converted.content,
+          content: this.protectedSession ? await protectOutbound(converted.content) : converted.content,
         });
-        if (converted.success && tool.completesRun) return;
+        if (converted.success && tool.completesRun) {
+          if (imageParts.length || call !== calls.at(-1)) {
+            throw runtimeError("Complete the task in a separate turn after receiving tool results.", "tool_failed");
+          }
+          return;
+        }
         if (converted.images.length) {
           imageParts.push(
             {
@@ -388,10 +398,15 @@ class OpenAICompatibleSession implements AgentSession {
   }
 
   private async request(signal: AbortSignal): Promise<Extract<ChatMessage, { role: "assistant" }>> {
+    signal.throwIfAborted();
+    if (this.protectionEnabled && this.protectedSession !== this.protectionEnabled()) {
+      throw runtimeError("Privacy settings changed. Start a new analysis or plan.", "session_failed");
+    }
     let response: Response;
     try {
       response = await this.fetcher(this.endpoint, {
         method: "POST",
+        redirect: "error",
         headers: {
           "content-type": "application/json",
           ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
@@ -491,6 +506,7 @@ export class OpenAICompatibleRuntime implements AgentRuntime {
         ),
       },
       () => this.sessions.delete(session),
+      this.config.protectionEnabled,
     );
     this.sessions.add(session);
     return session;

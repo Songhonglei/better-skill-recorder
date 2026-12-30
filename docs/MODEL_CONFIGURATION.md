@@ -25,6 +25,14 @@ the configuration file and reloading it; Test connection and Save and enable are
 
 [Current model-management screenshot](SCREENSHOTS.md#model-management--模型管理)
 
+Stored keys are scoped to the endpoint origin (scheme, host and port). Enter a
+key for a new origin if required. Saving a new key replaces the prior stored key.
+When using an environment key, set SKILL_RECORDER_OPENAI_BASE_URL together with
+SKILL_RECORDER_OPENAI_API_KEY. Without that pair, the first origin is remembered
+beside the credential file to prevent reuse when the configuration file changes.
+The visual test checks that a separate request containing an image is accepted.
+It does not assess visual reasoning quality.
+
 Changing providers clears idle model conversations so feedback from one provider is
 never resumed against another provider. A setting change is rejected while an Analyze
 or Builder turn is active.

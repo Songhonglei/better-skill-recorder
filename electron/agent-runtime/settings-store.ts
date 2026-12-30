@@ -77,6 +77,7 @@ const ConfigSchema = z.object({
 const SecretSchema = z.object({
   version: z.literal(SECRET_VERSION),
   apiKey: z.string().min(1),
+  origin: z.string().optional(),
 }).strict();
 
 const DEFAULT_CONFIG: AgentProviderConfigFile = {
@@ -189,7 +190,12 @@ function validateInput(
     chatCompletionsUrl(config.openaiCompatible.baseUrl);
     if (!config.openaiCompatible.model) throw new Error("Model name is required.");
   }
+  ConfigSchema.parse(config);
   return config;
+}
+
+function origin(base: string): string {
+  return base ? chatCompletionsUrl(base).origin : "";
 }
 
 /**
@@ -200,6 +206,7 @@ export class AgentSettingsStore {
   private fileConfig: AgentProviderConfigFile = DEFAULT_CONFIG;
   private configError: string | undefined;
   private readonly env: NodeJS.ProcessEnv;
+  private environmentOrigin?: string;
   private readonly environmentApiKey: string | undefined;
 
   constructor(private readonly options: AgentSettingsStoreOptions) {
@@ -223,6 +230,7 @@ export class AgentSettingsStore {
         throw new Error("Provider configuration is too large.");
       }
       const parsed = ConfigSchema.parse(JSON.parse(raw));
+      if (parsed.provider === "openai-compatible") origin(parsed.openaiCompatible.baseUrl);
       const configuredPresets = parsed.openaiCompatible.modelPresets ?? DEFAULT_MODEL_PRESETS;
       const presetsWithBundledEndpoints = configuredPresets.map((preset) => {
         if (preset.baseUrl) return preset;
@@ -245,6 +253,13 @@ export class AgentSettingsStore {
           modelPresets: migratedBundledPresets,
         },
       };
+      // Bind legacy encrypted bytes to their existing file endpoint without decrypting.
+      const legacy = this.secretRecord();
+      if (legacy && legacy.origin === undefined) {
+        atomicWrite(this.options.secretPath, JSON.stringify({
+          ...legacy, origin: origin(this.fileConfig.openaiCompatible.baseUrl),
+        }));
+      }
       if (needsPresetMigration || needsProviderMigration) {
         atomicWrite(this.options.configPath, `${JSON.stringify(this.fileConfig, null, 2)}\n`);
       }
@@ -258,16 +273,13 @@ export class AgentSettingsStore {
   snapshot(): AgentProviderSettings {
     const effective = this.effectiveValues();
     const configured = Boolean(effective.baseUrl.trim() && effective.model.trim());
-    const referencedKey = this.fileConfig.openaiCompatible.apiKeyEnv
-      ? this.env[this.fileConfig.openaiCompatible.apiKeyEnv]
-      : undefined;
-    const hasEnvironmentKey = Boolean(this.environmentApiKey || referencedKey);
+    const hasEnvironmentKey = Boolean(this.environmentKey(effective.baseUrl));
     // Do not touch Keychain/credential storage when an environment key already
     // wins. Besides being unnecessary, a newly signed local build may trigger a
     // blocking OS authorization prompt before the first application window exists.
     // Presence is enough for the settings UI. Never decrypt merely to render a
     // page: locally signed updates may require a visible Keychain confirmation.
-    const hasStoredKey = configured && existsSync(this.options.secretPath);
+    const hasStoredKey = configured && this.secretRecord()?.origin === origin(effective.baseUrl);
     return {
       provider: effective.provider,
       baseUrl: effective.baseUrl,
@@ -292,12 +304,9 @@ export class AgentSettingsStore {
   runtimeConfiguration(options: { includeSecureKey?: boolean } = {}): AgentRuntimeConfiguration {
     const effective = this.effectiveValues();
     const configured = Boolean(effective.baseUrl.trim() && effective.model.trim());
-    const referencedKey = this.fileConfig.openaiCompatible.apiKeyEnv
-      ? this.env[this.fileConfig.openaiCompatible.apiKeyEnv]
-      : undefined;
     const apiKey = configured
-      ? this.environmentApiKey || referencedKey ||
-        (options.includeSecureKey === false ? undefined : this.readSecureApiKey())
+      ? this.environmentKey(effective.baseUrl) ||
+        (options.includeSecureKey === false ? undefined : this.readSecureApiKey(effective.baseUrl))
       : undefined;
     return {
       provider: "openai-compatible",
@@ -311,7 +320,9 @@ export class AgentSettingsStore {
   preview(input: AgentProviderSettingsInput): AgentRuntimeConfiguration {
     const config = validateInput(input, this.fileConfig.openaiCompatible.modelPresets);
     const typedKey = input.apiKey?.trim();
-    const existingKey = input.clearApiKey ? undefined : this.runtimeApiKey();
+    const base = config.openaiCompatible.baseUrl;
+    const existingKey = input.clearApiKey || typedKey ? undefined :
+      this.environmentKey(base) || this.readSecureApiKey(base);
     return {
       provider: "openai-compatible",
       baseUrl: config.openaiCompatible.baseUrl,
@@ -324,11 +335,18 @@ export class AgentSettingsStore {
   save(input: AgentProviderSettingsInput): AgentProviderSettings {
     const config = validateInput(input, this.fileConfig.openaiCompatible.modelPresets);
     const apiKeyEnv = this.fileConfig.openaiCompatible.apiKeyEnv;
-    if (apiKeyEnv) config.openaiCompatible.apiKeyEnv = apiKeyEnv;
+    const base = config.openaiCompatible.baseUrl;
+    const sameOrigin = origin(base) === origin(this.fileConfig.openaiCompatible.baseUrl);
+    if (apiKeyEnv && sameOrigin) config.openaiCompatible.apiKeyEnv = apiKeyEnv;
+    if (!sameOrigin && this.environmentApiKey && this.fileConfig.openaiCompatible.baseUrl && !this.env[OPENAI_COMPATIBLE_ENV.baseUrl]) {
+      throw new Error("Set SKILL_RECORDER_OPENAI_BASE_URL together with the environment key before changing providers.");
+    }
+    const serialized = JSON.stringify(ConfigSchema.parse(config), null, 2) + "\n";
+    if (Buffer.byteLength(serialized) > MAX_CONFIG_BYTES) throw new Error("Provider configuration is too large.");
     const typedKey = input.apiKey?.trim();
-    if (typedKey) this.writeSecureApiKey(typedKey);
+    if (typedKey) this.writeSecureApiKey(typedKey, base);
     else if (input.clearApiKey) this.deleteSecureApiKey();
-    atomicWrite(this.options.configPath, `${JSON.stringify(config, null, 2)}\n`);
+    atomicWrite(this.options.configPath, serialized);
     this.fileConfig = config;
     this.configError = undefined;
     return this.snapshot();
@@ -365,35 +383,48 @@ export class AgentSettingsStore {
     if (this.env[OPENAI_COMPATIBLE_ENV.baseUrl]?.trim()) fields.push("baseUrl");
     if (this.env[OPENAI_COMPATIBLE_ENV.model]?.trim()) fields.push("model");
     if (this.env[OPENAI_COMPATIBLE_ENV.vision]?.trim()) fields.push("vision");
-    const referencedKey = this.fileConfig.openaiCompatible.apiKeyEnv
-      ? this.env[this.fileConfig.openaiCompatible.apiKeyEnv]
-      : undefined;
-    if (this.environmentApiKey || referencedKey) fields.push("apiKey");
+    if (this.environmentKey(this.effectiveValues().baseUrl)) fields.push("apiKey");
     return fields;
   }
 
-  private runtimeApiKey(): string | undefined {
-    const referencedKey = this.fileConfig.openaiCompatible.apiKeyEnv
-      ? this.env[this.fileConfig.openaiCompatible.apiKeyEnv]
-      : undefined;
-    return this.environmentApiKey || referencedKey || this.readSecureApiKey();
-  }
-
-  private readSecureApiKey(): string | undefined {
-    // File existence is cheap and avoids waking the native credential service
-    // when the user has never stored a key.
-    if (!existsSync(this.options.secretPath) || !this.options.codec.available()) return undefined;
-    try {
-      const parsed = SecretSchema.parse(
-        JSON.parse(readFileSync(this.options.secretPath, "utf8")),
-      );
-      return this.options.codec.decrypt(Buffer.from(parsed.apiKey, "base64"));
-    } catch {
-      return undefined;
+  private environmentKey(base: string): string | undefined {
+    const ref = this.fileConfig.openaiCompatible.apiKeyEnv;
+    const key = this.environmentApiKey || (ref && this.env[ref]);
+    if (!key) return undefined;
+    const configured = this.effectiveValues().baseUrl;
+    if (!configured) return base ? undefined : key;
+    // An explicit environment endpoint and key form a pair. A key used
+    // without a paired URL stays bound across file edits and restarts.
+    if (!this.environmentOrigin) {
+      const endpoint = origin(configured);
+      if (this.env[OPENAI_COMPATIBLE_ENV.baseUrl]?.trim() && this.environmentApiKey) {
+        this.environmentOrigin = endpoint;
+      } else {
+        const binding = this.options.secretPath + ".env-origin";
+        try {
+          if (!existsSync(binding)) atomicWrite(binding, endpoint);
+          this.environmentOrigin = readFileSync(binding, "utf8").trim();
+        } catch { return undefined; }
+      }
     }
+    return origin(base) === this.environmentOrigin ? key : undefined;
   }
 
-  private writeSecureApiKey(apiKey: string): void {
+  private secretRecord() {
+    try {
+      return SecretSchema.parse(JSON.parse(readFileSync(this.options.secretPath, "utf8")));
+    } catch { return undefined; }
+  }
+
+  private readSecureApiKey(base: string): string | undefined {
+    const record = this.secretRecord();
+    if (!record || record.origin !== origin(base) || !this.options.codec.available()) return undefined;
+    try {
+      return this.options.codec.decrypt(Buffer.from(record.apiKey, "base64"));
+    } catch { return undefined; }
+  }
+
+  private writeSecureApiKey(apiKey: string, base: string): void {
     if (!this.options.codec.available()) {
       throw new Error(
         "Secure credential storage is unavailable. Use SKILL_RECORDER_OPENAI_API_KEY instead.",
@@ -402,7 +433,7 @@ export class AgentSettingsStore {
     const encrypted = this.options.codec.encrypt(apiKey).toString("base64");
     atomicWrite(
       this.options.secretPath,
-      `${JSON.stringify({ version: SECRET_VERSION, apiKey: encrypted }, null, 2)}\n`,
+      `${JSON.stringify({ version: SECRET_VERSION, origin: origin(base), apiKey: encrypted }, null, 2)}\n`,
     );
   }
 

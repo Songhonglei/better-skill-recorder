@@ -20,6 +20,7 @@ export type AgentRuntimeConfiguration = {
   readonly apiKey?: string;
   readonly model: string;
   readonly supportsVision: boolean;
+  readonly protectionEnabled?: () => boolean;
 };
 
 function visionEnabled(raw: string | undefined): boolean {

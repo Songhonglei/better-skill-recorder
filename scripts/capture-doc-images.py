@@ -34,6 +34,7 @@ values.listSessions = titles.map((title, i) => {
  analyses[id] = analysis;
  return {id,startedAt,stoppedAt:startedAt+210000,durationMs:210000,sizeBytes:12582912,processed:true,hasVideo:true,hasAudio:false,narrationLanguage:zh?'zh':'en',hasNarration:false,narrationSegmentCount:0,narrationUpdatedAt:null,hasSkill:false,hasAutomation:false,analysis:analysis?{...analysis,stepCount:4}:null};
 });
+values.sessionCounts = {total: values.listSessions.length, pending: 1};
 window.skillRecorder = new Proxy({}, {get:(_,key) => key.startsWith('on') ? () => () => {} : (...args) => Promise.resolve(key==='getAnalysis'?analyses[args[0]]:key==='getSensitiveReport'?null:values[key] ?? {ok:true})});
 })();"""
 

@@ -17,7 +17,8 @@ export async function cleanExpiredRecordings(root: string, days: number, busy: (
       if (!(await lstat(metaFile)).isFile()) continue;
       const meta = JSON.parse(await readFile(metaFile, "utf8"));
       if (meta.id !== entry.name || !recordingExpired(meta.stoppedAt, days, now)) continue;
-      if (await lstat(path.join(dir, ".processing-pending")).then(() => true, () => false)) continue;
+      if (await lstat(path.join(dir, ".processing-pending")).then(() => true, error => error.code !== "ENOENT")) continue;
+      if (!(await lstat(path.join(dir, "bundle.json")).catch(() => null))?.isFile()) continue;
       if (busy(entry.name)) continue;
       await trash(dir);
       removed.push(entry.name);

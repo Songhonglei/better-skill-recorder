@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { atomicFile } from "../atomic-file";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { CAPTURED_FRAME_MANIFEST_VERSION } from "../../common/frames";
@@ -132,6 +133,7 @@ export class Describer {
     sessionId: string,
     redaction?: RedactionContext,
     language?: "en" | "zh-CN",
+    signal?: AbortSignal,
   ): Promise<Analysis> {
     if (this.active.has(sessionId)) throw new Error("An analysis is already running for this session.");
     this.active.add(sessionId);
@@ -142,7 +144,7 @@ export class Describer {
       live.redaction.current = redaction ?? null;
       return await this.runTurn(
         live,
-        kickoffPrompt(this.runtime.capabilities.vision, language),
+        kickoffPrompt(this.runtime.capabilities.vision, language), undefined, signal,
       );
     } finally {
       this.active.delete(sessionId);
@@ -155,6 +157,7 @@ export class Describer {
     fb: AnalysisFeedback,
     redaction?: RedactionContext,
     language?: "en" | "zh-CN",
+    signal?: AbortSignal,
   ): Promise<Analysis> {
     if (this.active.has(sessionId)) throw new Error("An analysis is already running for this session.");
     this.active.add(sessionId);
@@ -168,7 +171,7 @@ export class Describer {
       return await this.runTurn(
         live,
         renderFeedbackPrompt(fb, prior, this.runtime.capabilities.vision) + outputLanguagePrompt(language),
-        fb,
+        fb, signal,
       );
     } finally {
       this.active.delete(sessionId);
@@ -340,6 +343,7 @@ export class Describer {
     live: LiveSession,
     prompt: string,
     pendingFeedback?: AnalysisFeedback,
+    signal?: AbortSignal,
   ): Promise<Analysis> {
     const narrationFile = path.join(live.sessionDir, "narration.json");
     const narrationSourceUpdatedAt = existsSync(narrationFile)
@@ -348,27 +352,31 @@ export class Describer {
     live.holder.submission = undefined;
     this.emit(live.sessionId, "working", "Thinking…");
     try {
+      signal?.throwIfAborted();
       await live.agent.run(prompt, { timeoutMs: TURN_TIMEOUT_MS });
     } catch (err) {
       // Don't leave the agent running past our timeout/abort — reclaim the turn.
       await live.agent.abort().catch(() => undefined);
       throw new Error(`Analysis run failed: ${msg(err)}`);
     }
+    signal?.throwIfAborted();
     if (!live.holder.submission) {
       this.emit(live.sessionId, "working", "Asking the agent to finalize its analysis…");
       await live.agent.run(NUDGE_PROMPT, { timeoutMs: TURN_TIMEOUT_MS }).catch(() => undefined);
     }
+    signal?.throwIfAborted();
     const submission = live.holder.submission;
     if (!submission) throw new Error("The agent finished without submitting an analysis.");
 
-    live.revision += 1;
+    const revision = live.revision + 1;
+    let feedbackLog = live.feedbackLog;
     // Record the feedback round only now that it actually produced a revision, so
     // a failed turn above never leaves a phantom entry with a duplicated revision.
     if (pendingFeedback) {
-      live.feedbackLog = [
+      feedbackLog = [
         ...live.feedbackLog,
         {
-          revision: live.revision,
+          revision,
           at: Date.now(),
           overall: pendingFeedback.overall,
           steps: pendingFeedback.steps,
@@ -378,22 +386,24 @@ export class Describer {
     this.emit(live.sessionId, "drafting", "Finalizing analysis…");
     const analysis = toAnalysis(
       live.sessionId,
-      live.revision,
+      revision,
       submission,
-      [...live.feedbackLog],
+      [...feedbackLog],
       narrationSourceUpdatedAt,
     );
     this.persist(live.sessionDir, analysis);
+    live.revision = revision;
+    live.feedbackLog = feedbackLog;
     this.emit(live.sessionId, "done", `Analysis ready (revision ${analysis.revision}).`);
     return analysis;
   }
 
   private persist(sessionDir: string, analysis: Analysis): void {
+    atomicFile(path.join(sessionDir, "analysis.json"), JSON.stringify(AnalysisSchema.parse(analysis), null, 2));
     try {
-      writeFileSync(path.join(sessionDir, "analysis.json"), JSON.stringify(analysis, null, 2));
-      writeFileSync(path.join(sessionDir, "analysis.md"), renderAnalysisMarkdown(analysis));
+      atomicFile(path.join(sessionDir, "analysis.md"), renderAnalysisMarkdown(analysis));
     } catch (err) {
-      log.warn("failed to persist analysis:", msg(err));
+      log.warn("failed to write optional analysis markdown:", msg(err));
     }
   }
 }

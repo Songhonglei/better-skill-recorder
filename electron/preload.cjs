@@ -43,6 +43,9 @@ const IPC = {
   updateAnalysis: "analyze:update",
   cancelAnalysis: "analyze:cancel",
   analyzeProgress: "analyze:progress",
+  sessionCounts: "sessions:counts",
+  sessionsChanged: "sessions:changed",
+  retryProcessing: "sessions:retry",
   listSessions: "sessions:list",
   deleteSession: "sessions:delete",
   exportDebugBundle: "sessions:export-debug",
@@ -155,6 +158,13 @@ contextBridge.exposeInMainWorld("skillRecorder", {
     const listener = (_event, progress) => cb(progress);
     ipcRenderer.on(IPC.analyzeProgress, listener);
     return () => ipcRenderer.removeListener(IPC.analyzeProgress, listener);
+  },
+  sessionCounts: () => ipcRenderer.invoke(IPC.sessionCounts),
+  retryProcessing: (id) => ipcRenderer.invoke(IPC.retryProcessing, id),
+  onSessionsChanged: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on(IPC.sessionsChanged, listener);
+    return () => ipcRenderer.removeListener(IPC.sessionsChanged, listener);
   },
   listSessions: () => ipcRenderer.invoke(IPC.listSessions),
   deleteSession: (sessionId) => ipcRenderer.invoke(IPC.deleteSession, sessionId),

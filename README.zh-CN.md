@@ -4,7 +4,7 @@
 
 **录屏配上旁白，让 AI 帮你整理步骤、生成 Skill**
 
-[项目主页](https://songhonglei.github.io/better-skill-recorder/) · [下载 Preview V0.1.0](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.0) · [安装与使用](docs/GETTING_STARTED.zh-CN.md) · [Agent 安装提示词](docs/AGENT_INSTALL.md)
+[项目主页](https://songhonglei.github.io/better-skill-recorder/) · [下载 Preview V0.1.1](https://github.com/Songhonglei/better-skill-recorder/releases/tag/preview-v0.1.1) · [安装与使用](docs/GETTING_STARTED.zh-CN.md) · [Agent 安装提示词](docs/AGENT_INSTALL.md)
 
 无需从零编写 Skill：演示一次任务，可选旁白解释意图，使用自己的模型分析，检查确认后导出给智能体使用
 

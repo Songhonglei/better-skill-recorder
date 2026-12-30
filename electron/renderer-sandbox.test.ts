@@ -32,8 +32,9 @@ test("retention boundaries exclude unfinished, future and invalid recordings", (
 test("retention only trashes expired idle finalized sessions", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "retention-test-"));
   try {
-    for (const id of ["expired", "busy", "pending", "recent", "unfinished"]) {
+    for (const id of ["expired", "busy", "pending", "recent", "unfinished", "unprocessed"]) {
       await mkdir(path.join(root, id));
+      if (id !== "unprocessed") await writeFile(path.join(root, id, "bundle.json"), "{}");
       await writeFile(path.join(root, id, "session.json"), JSON.stringify({ id, stoppedAt: id === "unfinished" ? null : id === "recent" ? 99 * 86_400_000 : 1 }));
     }
     await writeFile(path.join(root, "pending", ".processing-pending"), "1");

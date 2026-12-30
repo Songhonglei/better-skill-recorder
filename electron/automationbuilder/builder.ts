@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { atomicFile } from "../atomic-file";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -19,12 +20,10 @@ import { requireCatalogue } from "../architectures/catalogue-registry";
 import { AgentBuilder, type BaseLive } from "../builders/agent-builder";
 import { createReadTools } from "../builders/read-tools";
 import { loadPersistedAnalysis } from "../describer/describer";
-import { createLogger } from "../logger";
 import { isValidSessionId, sessionDir } from "../recorder/session-store";
 import { AUTOMATION_BUILDER_INSTRUCTIONS } from "./instructions";
 import { createAutomationBuilderTools } from "./tools";
 
-const log = createLogger("AutomationBuilder");
 
 const TURN_TIMEOUT_MS = 180_000;
 
@@ -238,16 +237,12 @@ export class AutomationBuilder extends AgentBuilder<LiveBuild> {
     }
     mkdirSync(dir, { recursive: true });
     const file = path.join(dir, "automation.json");
-    writeFileSync(file, renderAutomationJson(automation));
+    atomicFile(file, renderAutomationJson(automation));
     return file;
   }
 
   private persist(dir: string, automation: BuiltAutomation): void {
-    try {
-      writeFileSync(path.join(dir, "built-automation.json"), JSON.stringify(automation, null, 2));
-    } catch (err) {
-      log.warn("failed to persist automation:", msg(err));
-    }
+    atomicFile(path.join(dir, "built-automation.json"), JSON.stringify(automation, null, 2));
   }
 }
 

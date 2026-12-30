@@ -123,3 +123,23 @@ test("personal export writes only one ZIP with the Skill directory", async () =>
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("sharing preserves step numbers, short words and token boundaries", async () => {
+  const skill = sampleSkill();
+  skill.values = ["project", "in", "1"].map((value, i) => ({id:["project","region","count"][i], name:"field", value}));
+  skill.body = "1. Open {{project}} in China. Use {{count}} of 10. Region {{region}}.";
+  const result = await prepareSkillPackage(skill, "share");
+  assert.ok(result.files.get("SKILL.md")?.includes("1. Open {{config.project}} in China. Use {{config.count}} of 10. Region {{config.region}}."));
+  assert.ok(result.warnings.length);
+  await assert.rejects(prepareSkillPackage({...skill, body:"Unknown {{other}}"}, "share"), /Unknown/);
+});
+
+test("ambiguous literal PINs and numeric identifiers block sharing without changing step numbers", async () => {
+  const skill = sampleSkill();
+  for (const [name,value] of [["password","12"],["Account","12345678"]]) {
+    const values = [{id:"field", name, value}];
+    await assert.rejects(prepareSkillPackage({...skill, values, body:"Use " + value}, "share"), /private/);
+    const result = await prepareSkillPackage({...skill, values, body:"1. Use {{field}}"}, "share");
+    assert.ok(!result.files.get("SKILL.md")?.includes(value));
+  }
+});

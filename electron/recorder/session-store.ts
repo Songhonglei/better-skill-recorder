@@ -1,4 +1,5 @@
-import { createWriteStream, mkdirSync, writeFileSync, type WriteStream } from "node:fs";
+import { createWriteStream, mkdirSync, type WriteStream } from "node:fs";
+import { atomicFile } from "../atomic-file";
 import path from "node:path";
 
 import { app } from "electron";
@@ -88,8 +89,8 @@ export class SessionStore {
     return this.closed;
   }
 
-  private writeMeta(): void {
-    writeFileSync(path.join(this.dir, "session.json"), JSON.stringify(this.meta, null, 2));
+  writeMeta(): void {
+    atomicFile(path.join(this.dir, "session.json"), JSON.stringify(this.meta, null, 2));
   }
 
   append(type: string, source: string, payload: Record<string, unknown> = {}): RecEvent {

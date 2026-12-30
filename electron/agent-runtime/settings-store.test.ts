@@ -382,3 +382,47 @@ test("plaintext fallback is refused when secure storage is unavailable", (t) => 
     /Secure credential storage is unavailable/,
   );
 });
+
+test("stored keys follow their origin through preview, save and reload", t => {
+  const { root, store } = fixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const settings = { provider: "openai-compatible" as const, model: "model", baseUrl: "https://one.test/v1", vision: false };
+  store.save({ ...settings, apiKey: "fixture" });
+  assert.equal(store.preview({ ...settings, baseUrl: "https://one.test/v2" }).apiKey, "fixture");
+  for (const baseUrl of ["https://two.test/v1", "https://one.test:9443", "http://localhost:3000"]) {
+    assert.equal(store.preview({ ...settings, baseUrl }).apiKey, undefined);
+    assert.equal(store.save({ ...settings, baseUrl }).hasApiKey, false);
+    store.reload();
+    assert.equal(store.runtimeConfiguration().apiKey, undefined);
+  }
+  store.save(settings);
+  assert.equal(store.runtimeConfiguration().apiKey, "fixture");
+  assert.throws(() => store.save({ ...settings, model: "a".repeat(257), apiKey: "new" }));
+  assert.throws(() => store.preview({ ...settings, baseUrl: settings.baseUrl.padEnd(2049,"a") }));
+  store.save({ ...settings, model: "a".repeat(256), baseUrl: settings.baseUrl.padEnd(2048,"a") });
+  assert.equal(store.reload().configured, true);
+  assert.equal(store.runtimeConfiguration().apiKey, "fixture");
+});
+
+test("preview does not attach process credentials to a different origin", t => {
+  const { root, store } = fixture({
+    [OPENAI_COMPATIBLE_ENV.apiKey]: "from-env",
+    [OPENAI_COMPATIBLE_ENV.baseUrl]: "https://one.test/v1"
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.equal(store.preview({provider:"openai-compatible", baseUrl:"https://two.test/v1", model:"m", vision:false}).apiKey, undefined);
+});
+
+test("unpaired environment key is not rebound by a config edit and restart", t => {
+  const env = { [OPENAI_COMPATIBLE_ENV.apiKey]: "from-env" };
+  const { root, store } = fixture(env);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const configPath = path.join(root, "agent-provider.json");
+  store.save({provider:"openai-compatible", baseUrl:"https://one.test/v1", model:"m", vision:false});
+  assert.equal(store.runtimeConfiguration().apiKey, "from-env");
+  writeFileSync(configPath, readFileSync(configPath,"utf8").replace("one.test","other.test"));
+  const reopened = new AgentSettingsStore({
+    configPath, secretPath: path.join(root,"agent-provider.secrets.json"), env, codec:testCodec,
+  });
+  assert.equal(reopened.runtimeConfiguration().apiKey, undefined);
+});

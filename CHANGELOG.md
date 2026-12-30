@@ -3,6 +3,14 @@
 All notable user-facing changes are recorded here. The project follows Semantic Versioning
 while it remains pre-1.0.
 
+## Preview V0.1.1
+
+- Check outgoing model text in analysis and both builders. Bind credentials to endpoint origins.
+- Carry cancellation through transcription and scanning. Report partial recordings and failed saves.
+- Resume session status on navigation, retry failed processing and pause cleanup on unreadable retention settings.
+- Validate image transport, configuration and export placeholders. Separate new plans from existing results.
+- Reduce library I/O and validate documentation separately. Retire historical Copilot-based installers.
+
 ## Preview V0.1.0 — 2026-09-08
 
 Internal version: `0.1.0-preview.1`. This starts the independent Better Skill Recorder

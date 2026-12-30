@@ -37,6 +37,9 @@ export interface LastSession {
 
 /** A saved recording as shown in the sessions library. */
 export interface SessionSummary {
+  analyzing?: boolean;
+  processing?: boolean;
+  captureWarning?: string;
   id: string;
   startedAt: number | null;
   stoppedAt: number | null;
@@ -105,7 +108,8 @@ export interface RecorderStatus {
   };
   lastFinish: {
     sessionId: string;
-    outcome: "saved" | "discarded";
+    outcome: "saved" | "discarded" | "partial";
+    warning?: string;
   } | null;
   /** Set after a recording stops; drives the "Analyze" affordance. */
   lastSession: LastSession | null;
@@ -120,6 +124,7 @@ export interface AnalyzeProgress {
 
 /** Result of an analyze / feedback round. */
 export interface AnalyzeResult {
+  canceled?: boolean;
   ok: boolean;
   analysis?: Analysis;
   error?: string;
@@ -479,6 +484,9 @@ export const IPC = {
   updateAnalysis: "analyze:update",
   cancelAnalysis: "analyze:cancel",
   analyzeProgress: "analyze:progress",
+  sessionCounts: "sessions:counts",
+  sessionsChanged: "sessions:changed",
+  retryProcessing: "sessions:retry",
   listSessions: "sessions:list",
   deleteSession: "sessions:delete",
   exportDebugBundle: "sessions:export-debug",
@@ -575,6 +583,9 @@ export interface SkillRecorderApi {
   cancelAnalysis(sessionId: string): Promise<{ ok: boolean }>;
   onAnalyzeProgress(cb: (progress: AnalyzeProgress) => void): () => void;
   /** All saved recordings, newest first, for the sessions library. */
+  sessionCounts(): Promise<{ total: number; pending: number }>;
+  onSessionsChanged(cb: () => void): () => void;
+  retryProcessing(id: string): Promise<{ok: boolean; error?: string}>;
   listSessions(): Promise<SessionSummary[]>;
   /** Permanently delete a saved recording and all its artifacts from disk. */
   deleteSession(sessionId: string): Promise<DeleteSessionResult>;

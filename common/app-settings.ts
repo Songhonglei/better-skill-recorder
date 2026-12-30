@@ -1,4 +1,5 @@
 export interface AppSettings {
+  retentionPaused?: boolean;
   minimumRecordingSeconds: number;
   maximumAudioMB: number;
   recordingShortcut: string;
@@ -29,7 +30,7 @@ export function validateAppSettings(value: unknown): AppSettings {
     throw new Error("Minimum recording duration must be 1–100 seconds");
   if (!Number.isInteger(v.maximumAudioMB) || v.maximumAudioMB < 10 || v.maximumAudioMB > 1000)
     throw new Error("Maximum audio size must be 10–1000 MB");
-  const retention = v.recordingRetentionDays ?? 30;
+  const retention = v.recordingRetentionDays === undefined ? 30 : v.recordingRetentionDays;
   if (!Number.isInteger(retention) || retention < 1 || retention > 3650) throw new Error("Recording retention must be 1–3650 days");
   if (typeof v.recordingShortcut !== "string" || !/^(?:(?:Command|Control|Alt|Shift)\+)+[A-Z0-9]$/.test(v.recordingShortcut))
     throw new Error("Use modifiers and a letter or number for the shortcut");

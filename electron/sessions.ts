@@ -111,6 +111,51 @@ export async function sessionDirectorySize(root: string): Promise<number> {
   return total;
 }
 
+const sizes = new Map<string, { stamp: number; value: Promise<number> }>();
+export function invalidateSize(id: string): void { sizes.delete(sessionDir(id)); }
+
+async function cachedSize(dir: string, finalized: boolean) {
+  if (!finalized || await exists(path.join(dir, ".processing-pending"))) return null;
+  const stamp = (await stat(dir)).mtimeMs;
+  const entry = sizes.get(dir);
+  if (entry?.stamp === stamp) return entry.value;
+  const value = sessionDirectorySize(dir);
+  sizes.set(dir, { stamp, value });
+  try { return await value; }
+  catch (error) { sizes.delete(dir); throw error; }
+}
+
+async function eachSession<T>(read: (root: string, id: string) => Promise<T>): Promise<T[]> {
+  const root = sessionsRoot();
+  const entries = await readdir(root, { withFileTypes: true }).catch(error => {
+    if (isMissing(error)) return [];
+    throw error;
+  });
+  const names = entries.filter(entry => entry.isDirectory() && isValidSessionId(entry.name));
+  const results: T[] = [];
+  let index = 0;
+  await Promise.all(Array.from({ length: Math.min(names.length, 6) }, async () => {
+    while (index < names.length) {
+      const i = index++;
+      results[i] = await read(root, names[i].name);
+    }
+  }));
+  return results;
+}
+
+export async function sessionCounts() {
+  const rows = await eachSession(async (root, id) => {
+    const dir = path.join(root, id);
+    try {
+      const meta = JSON.parse(await readFile(path.join(dir, "session.json"), "utf8"));
+      if (meta.id !== id) return null;
+      return Boolean(meta.stoppedAt) && await exists(path.join(dir, "bundle.json")) &&
+        !await exists(path.join(dir, ".processing-pending")) && !await exists(path.join(dir, "analysis.json"));
+    } catch { return null; }
+  });
+  return { total: rows.filter(row => row !== null).length, pending: rows.filter(Boolean).length };
+}
+
 /** Build the library summary for a single session dir, or null if it isn't one. */
 async function summarize(root: string, name: string): Promise<SessionSummary | null> {
   const dir = path.join(root, name);
@@ -126,7 +171,7 @@ async function summarize(root: string, name: string): Promise<SessionSummary | n
   } catch {
     return null; // not a valid session dir
   }
-  if (!meta?.id) return null;
+  if (meta?.id !== name) return null;
 
   const [
     analysis,
@@ -145,7 +190,7 @@ async function summarize(root: string, name: string): Promise<SessionSummary | n
       loadNarration(dir),
       exists(path.join(dir, "skill.json")),
       exists(path.join(dir, "built-automation.json")),
-      sessionDirectorySize(dir).catch((error) => {
+      cachedSize(dir, Boolean(meta.stoppedAt)).catch((error) => {
         log.warn(
           `could not measure session ${name}:`,
           error instanceof Error ? error.message : String(error),
@@ -160,7 +205,8 @@ async function summarize(root: string, name: string): Promise<SessionSummary | n
     stoppedAt: meta.stoppedAt ?? null,
     durationMs: meta.startedAt && meta.stoppedAt ? meta.stoppedAt - meta.startedAt : null,
     sizeBytes,
-    processed,
+    processed: processed && !await exists(path.join(dir, ".processing-pending")),
+    captureWarning: meta.captureWarning,
     hasVideo,
     hasAudio: narrationLanguage !== null,
     narrationLanguage,
@@ -185,17 +231,7 @@ async function summarize(root: string, name: string): Promise<SessionSummary | n
 
 /** Enumerate saved recordings for the sessions library, newest first. */
 export async function listSessions(): Promise<SessionSummary[]> {
-  const root = sessionsRoot();
-  let names: string[];
-  try {
-    names = await readdir(root);
-  } catch {
-    return []; // no sessions dir yet
-  }
-
-  const summaries = await Promise.all(
-    names.filter((name) => isValidSessionId(name)).map((name) => summarize(root, name)),
-  );
+  const summaries = await eachSession(summarize);
   const out = summaries.filter((s): s is SessionSummary => s !== null);
   out.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
   return out;
@@ -209,5 +245,6 @@ export async function listSessions(): Promise<SessionSummary[]> {
  */
 export async function deleteSession(id: string): Promise<void> {
   const dir = sessionDir(id); // throws on traversal / invalid id
+  invalidateSize(id);
   await rm(dir, { recursive: true, force: true });
 }

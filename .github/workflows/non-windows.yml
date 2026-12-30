@@ -10,7 +10,44 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.scope.outputs.app }}
+      docs: ${{ steps.scope.outputs.docs }}
+      site: ${{ steps.scope.outputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/test-ci-scope.py
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/ci-scope.py >> "$GITHUB_OUTPUT"
+
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check-docs.py
+      - name: Check both languages and interaction
+        if: needs.changes.outputs.site == 'true'
+        run: |
+          node scripts/build-website.mjs
+          git diff --exit-code -- website/index.html website/en.html docs/AGENT_INSTALL.md
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory website &
+          trap 'kill $!' EXIT
+          python3 scripts/verify-website.py
+
   build:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     name: macOS ARM64
     runs-on: macos-15
     timeout-minutes: 45

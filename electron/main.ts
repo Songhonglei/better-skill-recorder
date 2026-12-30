@@ -1,3 +1,4 @@
+import { testAgentConfiguration } from "./agent-runtime/probe";
 import {
   app,
   BrowserWindow,
@@ -24,6 +25,7 @@ import {
 } from "./agent-runtime/runtime-factory";
 import { AgentSettingsStore, safeStorageIsUsable } from "./agent-runtime/settings-store";
 import { processSession } from "./pipeline";
+import { AnalysisTasks } from "./analysis-tasks";
 import { registerIpc } from "./ipc";
 import { createLogger } from "./logger";
 import { NarrationManager } from "./narration/manager";
@@ -33,7 +35,7 @@ import { RecordingPrivacySession } from "./recording-privacy";
 import { pendingProcessing } from "./recorder/processing-journal";
 import { sessionsRoot } from "./recorder/session-store";
 import { cleanExpiredRecordings } from "./recording-retention";
-import { deleteSession } from "./sessions";
+import { deleteSession, invalidateSize } from "./sessions";
 import { SkillBuilder } from "./skillbuilder/builder";
 import { AutomationBuilder } from "./automationbuilder/builder";
 import { createTray } from "./tray";
@@ -71,13 +73,17 @@ let quitTask: Promise<void> | null = null;
 let recordingStartPending = false;
 let retentionRunning = false;
 async function runRecordingRetention(): Promise<void> {
-  if (retentionRunning || quitting || recordingStartPending || recorder.status().state === "recording" || agentWorkIsBusy() || (libraryWindow && !libraryWindow.isDestroyed())) return;
+  if (appSettings().retentionPaused || retentionRunning || quitting || recordingStartPending || recorder.status().state === "recording" || tasks.busy() || agentWorkIsBusy() || (libraryWindow && !libraryWindow.isDestroyed())) return;
   retentionRunning = true;
   try {
     const removed = await cleanExpiredRecordings(sessionsRoot(), appSettings().recordingRetentionDays,
-      id => quitting || recordingStartPending || recorder.status().state === "recording" || agentWorkIsBusy() || Boolean(libraryWindow && !libraryWindow.isDestroyed()) || narration.isBusyWith(id) || recorder.isProcessing(path.join(sessionsRoot(), id)),
+      id => quitting || recordingStartPending || recorder.status().state === "recording" || tasks.busy() || agentWorkIsBusy() || Boolean(libraryWindow && !libraryWindow.isDestroyed()) || narration.isBusyWith(id) || recorder.isProcessing(path.join(sessionsRoot(), id)),
       dir => shell.trashItem(dir));
-    for (const id of removed) recorder.forgetSession(id);
+    for (const id of removed) {
+      invalidateSize(id);
+      recorder.forgetSession(id);
+    }
+    if (removed.length) broadcast(IPC.sessionsChanged, null);
     if (removed.length) log.info("Expired recordings moved to Trash:", removed.length);
   } finally { retentionRunning = false; }
 }
@@ -87,6 +93,7 @@ let agentSettings: AgentSettingsStore | null = null;
 let describer: Describer;
 let builder: SkillBuilder;
 let automationBuilder: AutomationBuilder;
+const tasks = new AnalysisTasks(() => broadcast(IPC.sessionsChanged, null));
 const recordingPrivacy = new RecordingPrivacySession();
 const narration = new NarrationManager((status) =>
   broadcast(IPC.narrationStatusChanged, status),
@@ -162,7 +169,7 @@ async function applyAgentConfiguration(config: AgentRuntimeConfiguration): Promi
     throw new Error("Wait for the current analysis or build to finish before changing models.");
   }
   providerChangePending = true;
-  const runtimes = createAgentRuntimeFactoryFromConfig(config);
+  const runtimes = createAgentRuntimeFactoryFromConfig({ ...config, protectionEnabled: () => sensitiveModels.isAdvancedEnabled() });
   try {
     await Promise.all([
       describer.replaceRuntime(runtimes.create("Describer")),
@@ -176,6 +183,7 @@ async function applyAgentConfiguration(config: AgentRuntimeConfiguration): Promi
 
 async function ensureAgentReady(): Promise<void> {
   if (retentionRunning) throw new Error("录制归档检查中，请稍后重试 / Retention check in progress");
+  if (providerChangePending) throw new Error("Model settings are changing.");
   if (agentCredentialHydrated) return;
   const settings = agentSettings!.snapshot();
   if (!settings.configured) {
@@ -183,66 +191,6 @@ async function ensureAgentReady(): Promise<void> {
   }
   await applyAgentConfiguration(agentSettings!.runtimeConfiguration());
   agentCredentialHydrated = true;
-}
-
-async function testAgentConfiguration(config: AgentRuntimeConfiguration): Promise<string> {
-  const factory = createAgentRuntimeFactoryFromConfig(config);
-  const runtime = factory.create("SettingsProbe");
-  try {
-    await runtime.checkConnection();
-    let called = false;
-    const vision = runtime.capabilities.vision;
-    const session = await runtime.createSession({
-      systemInstructions:
-        vision
-          ? "This is a connection test. First call provider_probe_image by itself. After the image result arrives, call provider_probe_done. Return no prose."
-          : "This is a connection test. You must call provider_probe_done exactly once and return no prose.",
-      tools: [
-        ...(vision ? [{
-          name: "provider_probe_image",
-          description: "Return a harmless 16-pixel PNG to verify image tool-result transport.",
-          parameters: { type: "object", properties: {}, additionalProperties: false },
-          handler: () => ({
-            resultType: "success" as const,
-            textResultForLlm: "The visual transport probe is attached. Call provider_probe_done now.",
-            binaryResultsForLlm: [{
-              type: "image" as const,
-              mimeType: "image/png",
-              data: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAE0lEQVQ4jWNgGAWjYBSMAgYwAAAEEAABPVV/HQAAAABJRU5ErkJggg==",
-            }],
-          }),
-        }] : []),
-        {
-          name: "provider_probe_done",
-          description: "Confirm that OpenAI-compatible function calling works.",
-          parameters: { type: "object", properties: {}, additionalProperties: false },
-          completesRun: true,
-          handler: () => {
-            called = true;
-            return "Connection and tool calling confirmed.";
-          },
-        },
-      ],
-    });
-    try {
-      await session.run(
-        vision
-          ? "Run the two-stage tool and visual transport probe now."
-          : "Call provider_probe_done now.",
-        { timeoutMs: 30_000 },
-      );
-    } finally {
-      await session.dispose().catch(() => undefined);
-    }
-    if (!called) {
-      throw new Error("The endpoint replied, but the model did not call the required tool.");
-    }
-    return vision
-      ? "Endpoint, authentication, tool calling, and image transport are ready."
-      : "Endpoint, model, authentication, and tool calling are ready.";
-  } finally {
-    await runtime.dispose().catch(() => undefined);
-  }
 }
 
 /** Open, focus, and re-dock the Sessions library window (creating it lazily). */
@@ -397,7 +345,7 @@ app.whenReady().then(async () => {
       process.platform === "linux" ? safeStorageIsUsable(safeStorage) : true,
   });
   const agentRuntimes = createAgentRuntimeFactoryFromConfig(
-    agentSettings.runtimeConfiguration({ includeSecureKey: false }),
+    { ...agentSettings.runtimeConfiguration({ includeSecureKey: false }), protectionEnabled: () => sensitiveModels.isAdvancedEnabled() },
   );
   describer = new Describer(
     (progress) => broadcast(IPC.analyzeProgress, progress),
@@ -440,6 +388,7 @@ app.whenReady().then(async () => {
     sensitiveModels,
     () => recordingStartPending,
     ensureAgentReady,
+    tasks,
   );
   sensitiveModels.initialize();
   ipcMain.handle(IPC.start, () => requestStartRecording());
@@ -481,7 +430,7 @@ app.whenReady().then(async () => {
   ipcMain.handle(IPC.agentSettings, () => agentSettings!.snapshot());
   ipcMain.handle(IPC.agentSettingsSave, async (_event, input) => {
     try {
-      if (providerChangePending || agentWorkIsBusy()) {
+      if (providerChangePending || tasks.busy() || agentWorkIsBusy()) {
         throw new Error("Wait for the current analysis or build to finish before changing models.");
       }
       agentSettings!.preview(input);
@@ -510,7 +459,7 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle(IPC.agentSettingsReload, async () => {
     try {
-      if (providerChangePending || agentWorkIsBusy()) {
+      if (providerChangePending || tasks.busy() || agentWorkIsBusy()) {
         throw new Error("Wait for the current analysis or build to finish before changing models.");
       }
       const settings = agentSettings!.reload();
@@ -543,7 +492,10 @@ app.whenReady().then(async () => {
     syncRecordingWindows(status);
   });
   recorderWindow = createRecorderWindow();
-  void runRecordingRetention().then(() => recorder.recoverProcessing(pendingProcessing(sessionsRoot()))).catch((error) => log.warn("Recovery failed:", error));
+  void runRecordingRetention()
+    .catch(error => log.warn("Retention failed:", error))
+    .then(() => recorder.recoverProcessing(pendingProcessing(sessionsRoot())))
+    .catch(error => log.warn("Recovery failed:", error));
   const retentionTimer = setInterval(() => { void runRecordingRetention().catch(error => log.warn("Retention failed:", error)); }, 60 * 60_000);
   retentionTimer.unref();
   if (!agentSettings.snapshot().configured) {
